@@ -1,0 +1,25 @@
+{
+ "name": "Ma Cave bêta",
+ "short_name": "Ma Cave bêta",
+ "lang": "fr",
+ "description": "Gestion de la cave à vin",
+ "start_url": "ma-cave.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#faf7f5",
+ "theme_color": "#7a1f3d",
+ "icons": [
+  {
+   "src": "icones/icone-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "icones/icone-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

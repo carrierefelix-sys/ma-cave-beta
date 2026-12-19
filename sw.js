@@ -1,0 +1,36 @@
+/* Service worker de Ma Cave : garde l'appli entière sur l'appareil (vins.js compris) pour qu'elle marche sans réseau.
+   supports.py remplace FICHIERS par { fichier: empreinte } à chaque construction : une publication qui change un fichier
+   change ce script, le navigateur le voit et télécharge seulement les fichiers changés. */
+const FICHIERS = {"ma-cave.html": "e00da03bdd38f34e", "vins.js": "013aae16f8e37925", "manifest.webmanifest": "7d5bc9385c9bd587", "firebase/firebase-app.js": "65292d77a2a54cee", "firebase/firebase-auth.js": "ffdd383a7e65e944", "firebase/firebase-firestore.js": "b87f4ee8a191b3b5", "icones/icone-180.png": "6ae4635ee1dd1094", "icones/icone-192.png": "ff01b5bf2e570354", "icones/icone-512.png": "b328e2dc9ff13000", "catalogue.js": "546e8144882d1d77"};
+const CACHE = 'ma-cave';
+const cle = (f, h) => new URL(f + '?v=' + h, self.registration.scope).href;
+const empreinte = async buf => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
+
+self.addEventListener('install', e => e.waitUntil((async () => {
+  const c = await caches.open(CACHE);
+  for (const [f, h] of Object.entries(FICHIERS)) {
+    if (await c.match(cle(f, h))) continue;                      // inchangé depuis la version précédente : rien à télécharger
+    const r = await fetch(cle(f, h), { cache: 'no-store' });      // ?v= contourne le cache de l'hébergeur
+    if (!r.ok) throw new Error(f + ' : ' + r.status);
+    // publication en cours (fichiers envoyés un par un) : si le serveur n'a pas encore la bonne version, on garde l'ancienne et on réessaiera
+    if (await empreinte(await r.clone().arrayBuffer()) !== h) throw new Error(f + ' : pas encore à jour sur le serveur');
+    await c.put(cle(f, h), r);
+  }
+  await self.skipWaiting();
+})()));
+
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  const c = await caches.open(CACHE), garder = new Set(Object.entries(FICHIERS).map(([f, h]) => cle(f, h)));
+  for (const req of await c.keys()) if (!garder.has(req.url)) await c.delete(req);
+  await self.clients.claim();
+})()));
+
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  const u = new URL(e.request.url), base = new URL(self.registration.scope);
+  if (u.origin !== base.origin || !u.pathname.startsWith(base.pathname)) return;   // Firebase et le reste : réseau
+  let f = decodeURIComponent(u.pathname.slice(base.pathname.length));
+  if (f === '' || f === 'index.html') f = 'ma-cave.html';
+  if (!FICHIERS[f]) return;
+  e.respondWith(caches.match(cle(f, FICHIERS[f])).then(r => r || fetch(e.request)));
+});
