@@ -1940,9 +1940,17 @@ function init3D() {
     }
   });
   // teintes des textures du catalogue : pierre, sol et chêne patinés (une image importée par l'utilisateur garde ses vraies couleurs, voir poserTex)
+  // ombres de contact (raccourci : dégradés peints, pas de vraie occlusion ambiante ; suffisant vu d'en haut comme de face)
+  const degrade = radial => texCanvas(128, 128, (g, w, h) => {
+    const d = radial ? g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2) : g.createLinearGradient(0, 0, 0, h);
+    d.addColorStop(0, 'rgba(0,0,0,1)'); d.addColorStop(radial ? .55 : .25, 'rgba(0,0,0,.55)'); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.fillRect(0, 0, w, h);
+  });
+  const ombreM = (t, o) => { t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return new T.MeshBasicMaterial({ map: t, color: 0, transparent: true, opacity: o, depthWrite: false }); };
+  G3.geo.plan = new T.PlaneGeometry(1, 1);
+  G3.mat.ombreRay = ombreM(degrade(true), .6); G3.mat.ombreMur = ombreM(degrade(false), .5);
   // teintes un peu froides : elles retirent l'orangé des photos sous la lumière chaude des ampoules (réglées à l'œil le 19/12/2026)
   G3.mat.mur.userData.teinte = 0x6a686e; G3.mat.sol.userData.teinte = 0x7a7478;
-  G3.mat.bois.userData.teinte = G3.mat.boisV.userData.teinte = 0x6e655e; G3.mat.caisse.userData.teinte = 0x8a7e72;
+  G3.mat.bois.userData.teinte = G3.mat.boisV.userData.teinte = 0x5e5650; G3.mat.caisse.userData.teinte = 0x8a7e72;
   ctl.target = new T.Vector3();
   new ResizeObserver(redim3D).observe(el);
   evenements3D();
@@ -2136,6 +2144,12 @@ function construire3D() {
   appliquerAmbiance(s);
   const mur = new T.Mesh(new T.BoxGeometry(s.largeur, 2.6, s.profondeur), G3.mat.mur);
   mur.position.y = 1.3; mur.receiveShadow = true; mur.userData.jetable = true; grp.add(mur);
+  // pied des murs assombri, au sol et sur le mur (la lumière y arrive moins)
+  for (const [a, lon, dist] of [[0, s.largeur, s.profondeur], [Math.PI / 2, s.profondeur, s.largeur], [Math.PI, s.largeur, s.profondeur], [-Math.PI / 2, s.profondeur, s.largeur]]) {
+    const piv = new T.Group(); piv.rotation.y = a; grp.add(piv);
+    const auSol = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auSol.rotation.x = -Math.PI / 2; auSol.position.set(0, .004, -dist / 2 + .35); auSol.scale.set(lon, .7, 1); piv.add(auSol);
+    const auMur = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auMur.rotation.z = Math.PI; auMur.position.set(0, .4, -dist / 2 + .004); auMur.scale.set(lon, .8, 1); piv.add(auMur);
+  }
   const nbA = Math.min(4, Math.max(1, Math.round(s.largeur * s.profondeur / 14))), long = s.largeur >= s.profondeur;
   for (let i = 0; i < nbA; i++) {
     const t = -.5 + (i + .5) / nbA, x = long ? t * s.largeur : 0, z = long ? 0 : t * s.profondeur;
@@ -2158,6 +2172,8 @@ function construire3D() {
     const g = geoRay(r), M = matRay(r, s), qR = quatRay(r), rg = new T.Group(), bt = [], cells = [];
     grp.add(rg); L3 = { boites: {}, tiges: [], tubes: [], tores: [], traverses: [] };
     structure3D(r, g, M);
+    const ombre = new T.Mesh(G3.geo.plan, G3.mat.ombreRay); ombre.matrixAutoUpdate = false;   // ombre de contact sous le rayonnage
+    ombre.matrix.copy(mloc(M, 0, .005, 0, g.L + .45, g.D + .45, 1, -Math.PI / 2)); rg.add(ombre);
     for (const { face, col, niv } of casesDe(r)) {
       const cfg = cfgCase(r, face, col, niv), k = ck(r.id, face, col, niv), cont = occ.get(k) || [], n = g.n(face);
       cells.push({ m: mloc(M, g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face) - n * g.dF / 2, g.cw * .98, g.ch * .98, g.dF), r, face, col, niv, k });
@@ -2759,7 +2775,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-19 13:11";
+window.CAVE_VERSION = "b\u00eata 2026-12-19 20:27";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
