@@ -2921,7 +2921,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:14";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:19";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -2966,6 +2966,7 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 }
 
 /* ---------- 2. synchronisation ---------- */
+window.PRIX ||= {};   // { idDuVin: dernier relevé de prix } (rempli par la synchro, voir plus bas)
 const CFG = window.CAVE_SYNCHRO;
 if (!CFG || !CFG.firebase || !/^https?:$/.test(location.protocol)) return;
 
@@ -3201,6 +3202,12 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
         console.warn('lecture refusée', nom, e); derniereErreur = 'Lecture refusée (' + e.code + ')'; majPastille(); voile.remove();
       }));
     }
+    // prix relevés chaque mois par le releveur (releves/) : lecture seule, hors `etat` (pousser, Exporter, Effacer, Importer n'y touchent pas),
+    // et une erreur ici ne bloque rien et n'allume pas ⚠️
+    ecouteurs.push(F.onSnapshot(F.collection(db, RACINE + '/prix'), s => {
+      const p = {}; s.forEach(d => { p[d.id] = d.data(); }); window.PRIX = p;
+      try { window.majPrix?.(); } catch (e) { console.warn('majPrix', e); }
+    }, e => console.warn('prix non lus', e)));
   });
 })();
 })();
