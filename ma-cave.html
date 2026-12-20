@@ -548,7 +548,6 @@ addEventListener('error', function (e) { var t = e.target;
     .f-titre h2 { font-size: 30px; }
   }
 </style>
-<script src="catalogue.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#7a1f3d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1115,7 +1114,12 @@ function sortirBouteille(v, p, mouvement) {   // p : position précise, ou null 
   etat.mouvements.push({ date: aujourdhui(), vin: v.id, type: 'sortie', qte: 1, prix: valeurU(v), ...mouvement });
 }
 
-var CAT_APP, CAT_DOM, CAT_COM; CAT_APP ??= []; CAT_DOM ??= []; CAT_COM ??= [];   // catalogue.js absent : catalogue vide
+var CAT_APP = [], CAT_DOM = [], CAT_COM = [];   // remplis par catalogue.js, chargé à la demande ; absent : catalogue vide
+/* Fichiers de données chargés à la demande (formulaire d'ajout, fiche) et non au lancement : environ 50 Mo de mémoire en moins sur iPhone (20/12/2026).
+   Le service worker les garde en cache : ils se chargent aussi hors ligne. */
+const DONNEES = {}, CHARGEURS = [];
+function chargerFichier(f) { return DONNEES[f] ??= new Promise(r => { const s = document.createElement('script'); s.src = f; s.onload = s.onerror = () => r(); document.head.append(s); }); }
+const chargerDonnees = () => Promise.all(CHARGEURS.map(c => c()));
 /* ---------- vieillissement ---------- */
 function chercheAppellation(app) {
   const a = norm(app); if (!a) return null;
@@ -1434,8 +1438,8 @@ function bouteilleSvg(v) {
     </g></svg>`;
 }
 function blocProfil(v) {
-  if (!VXok || !catPret) {   // données pas encore chargées : bloc rempli dès qu'elles arrivent
-    chargerDonnees().then(() => { const el = document.querySelector(`[data-profil="${CSS.escape(v.id)}"]`); if (el && (VXok || catPret)) el.outerHTML = blocProfil(v) || ''; });
+  if (!VXtente || !catPret) {   // données pas encore chargées : bloc rempli dès qu'elles arrivent
+    chargerDonnees().then(() => { const el = document.querySelector(`[data-profil="${CSS.escape(v.id)}"]`); if (el) el.outerHTML = blocProfil(v) || ''; });
     return `<div class="f-bloc" data-profil="${esc(v.id)}"><h3>Profil et avis</h3><p class="muted">Chargement…</p></div>`; }
   const prof = [v.degre ? String(v.degre).replace('.', ',') + ' %' : '', v.corps ? 'corps ' + CORPS[v.corps] : '', v.acidite ? 'acidité ' + ACIDITE[v.acidite] : ''].filter(Boolean).join(' · ');
   const crit = blocCritiques(v, false) + blocReferentiel(v);
@@ -1580,8 +1584,8 @@ function majGardeHint() {
 }
 /* ---------- cuvées (X-Wines) et critiques (Wine Enthusiast) ---------- */
 var VX;   // vins.js, chargé à la demande (voir chargerFichier)
-let VXok = false;
-function chargerVX() { return chargerFichier('vins.js').then(() => { if (VXok || !VX) return; VXok = true; FCcache.clear(); FCdisque = {}; }); }
+let VXok = false, VXtente = false;   // VXtente : chargement fini, réussi ou non (hors ligne sans cache)
+function chargerVX() { return chargerFichier('vins.js').then(() => { VXtente = true; if (VXok || !VX) return; VXok = true; FCcache.clear(); FCdisque = {}; etat.vins.forEach(fenetreCritique); }); }   // toute la cave d'un coup : gardée pour les prochains lancements
 CHARGEURS.push(chargerVX);
 let VXcle = null, WEpar = null;
 function indexVX() {
@@ -1642,8 +1646,12 @@ function blocCritiques(v) {   // pour le formulaire et la fiche
 }
 /* ---------- catalogue ---------- */
 const COUL_CAT = { rouge: 'rouge', blanc: 'blanc', rose: 'rose', effervescent: 'effervescent', liquoreux: 'liquoreux' };
-for (const d of CAT_DOM) { d.p ??= 'France';   // pays omis dans le fichier quand c'est la France
-  if (d.c != null && !d.a && typeof CAT_COM !== 'undefined') d.a = CAT_COM[d.c].map(i => CAT_APP[i].n); }   // appellations possibles de la commune (partagées)
+let catPret = false;   // catalogue.js chargé (ou échoué : catalogue vide)
+function chargerCatalogue() { return chargerFichier('catalogue.js').then(() => { if (catPret) return; catPret = true;
+  CAT_APP ||= []; CAT_DOM ||= []; CAT_COM ||= [];
+  for (const d of CAT_DOM) { d.p ??= 'France';   // pays omis dans le fichier quand c'est la France
+    if (d.c != null && !d.a && CAT_COM[d.c]) d.a = CAT_COM[d.c].map(i => CAT_APP[i].n); } }); }   // appellations possibles de la commune (partagées)
+CHARGEURS.push(chargerCatalogue);
 const paysApp = a => { try { return new Intl.DisplayNames(['fr'], { type: 'region' }).of(a.y); } catch { return a.y; } };   // appellation hors France (registre UE eAmbrosia)
 function blocReferentiel(v) {   // ce que les sources disent du domaine (classement, HVE, bio) et de l'appellation (cépages autorisés)
   let h = '';
@@ -1675,6 +1683,7 @@ function rCatalogue() {
     src: 'Cuvée · X-Wines', coul: c.coul }));
   catListe = [...mes.slice(0, 8), ...cuvs, ...doms, ...apps];
   el.innerHTML = catListe.map((x, i) => `<button type="button" data-cat="${i}">${x.t === 'vin' ? dot(x.v.couleur) : x.t === 'cuv' ? dot(x.coul) : ''}<span><b>${esc(x.lib)}</b>${x.sous ? `<br><span class="muted" style="font-size:12px">${esc(x.sous)}</span>` : ''}</span><span class="src">${x.src}</span></button>`).join('')
+    + (catPret ? '' : '<p class="muted" style="font-size:12px;margin:4px 0">Chargement du catalogue…</p>')
     + `<button type="button" class="creer" data-cat="creer">＋ Créer une nouvelle référence « ${esc($('#catQ').value.trim())} »</button>`;
 }
 function appliquerApp(f, nomApp) {   // appellation officielle : région et couleur si l'appellation n'en a qu'une
@@ -1751,6 +1760,7 @@ function ouvrirForm(id, dupliquer) {
   majGardeHint();
   $('#dlg').showModal();
   if (!editId && !dupliquer) $('#catQ').focus();
+  chargerDonnees().then(() => { remplirSuggestions(); if ($('#dlg').open && $('#catQ').value.trim()) rCatalogue(); majGardeHint(); });
   if (dupliquer) f.millesime.focus();
 }
 function histoVin(v) {
@@ -3330,7 +3340,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:59";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 19:03";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -3363,7 +3373,7 @@ montrerErreursCave();
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   const avait = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('sw.js').then(reg => {
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg?.update().catch(() => {}); });
   }).catch(e => console.warn('service worker :', e));
   // Nouvelle version installée : JAMAIS de rechargement pendant l'usage (Félix, 20/12/2026 : « la navigation saute très souvent »).
   // Elle s'applique au prochain lancement, ou quand l'appli revient après plus de 10 min en arrière-plan.
@@ -3380,13 +3390,19 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
 const ECRAN = 'maCave.ecran';
 if (typeof aller === 'function') {
   const allerBase = aller;
+  // détail de l'écran (pièce, case, fiche ouverte, point de vue 3D) : etatEcran/reprendreEcran, fournies par l'Interface
+  const memoriser = v => { try { localStorage.setItem(ECRAN, JSON.stringify({ v, o: typeof etatEcran === 'function' ? etatEcran() : null, t: Date.now() })); } catch {} };
   aller = function (v) {   // remplace la fonction globale : les appels du script principal passent par ici
-    try { localStorage.setItem(ECRAN, JSON.stringify({ v, t: Date.now() })); } catch {}
-    return allerBase.apply(this, arguments);
+    const r = allerBase.apply(this, arguments); memoriser(v); return r;
   };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) memoriser(vue); });   // iOS ferme l'appli en arrière-plan
+  addEventListener('pagehide', () => memoriser(vue));
   try {
     const e = JSON.parse(localStorage.getItem(ECRAN) || 'null');
-    if (e && typeof e.v === 'string' && Date.now() - e.t < 60 * 60e3 && e.v !== vue) allerBase(e.v);   // moins d'une heure : c'est une reprise
+    if (e && typeof e.v === 'string' && Date.now() - e.t < 60 * 60e3) {   // moins d'une heure : c'est une reprise
+      if (e.v !== vue) allerBase(e.v);
+      if (e.o && typeof reprendreEcran === 'function') reprendreEcran(e.o);
+    }
   } catch (err) { console.warn('reprise de l\'écran', err); }
 }
 
