@@ -268,6 +268,9 @@ addEventListener('error', function (e) { var t = e.target;
   .photo-champ { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .photo-champ .photo-prev { max-height: 90px; }
   .btn-fichier { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font: 500 15px var(--sans, inherit); font-variant: normal; letter-spacing: 0; text-transform: none; }
   .btn-fichier[hidden] { display: none; }
+  #cavePanel.cache-rech { display: none !important; }
+  .res-vin { margin: 8px 0 12px; } .res-vin > .muted { font-size: 13px; margin: 2px 0 4px; }
+  #caveRes mark { background: rgba(201,163,91,.35); color: inherit; border-radius: 3px; padding: 0 1px; }
   /* style « Le Chai », comme le bouton de reconnaissance d'étiquette, en plus petit (action secondaire) */
   .btn-fichier { gap: 10px; padding: 6px 16px 6px 6px; border-color: rgba(201,163,91,.45); background: linear-gradient(135deg, rgba(233,207,142,.12), rgba(201,163,91,.03) 65%); font: 400 16px var(--serif, Georgia, serif); }
   .btn-fichier:hover { border-color: var(--or, #c9a35b); } .btn-fichier:focus-within { outline: 2px solid var(--or, #c9a35b); outline-offset: 2px; }
@@ -1939,6 +1942,8 @@ function rCave() {
   if (en3D || (webglOk() && document.body.classList.contains('salle-frigo'))) r3d(occ, rech); else if (rayOuvert) rRayon(occ, rech); else rSol(occ, rech);
   rResultats(rech);
   rPanneau(occ);
+  // une recherche de vin sans case choisie : la liste des résultats suffit, le panneau du dessous la répéterait (Félix, 20/12/2026 : case affichée deux fois)
+  $('#cavePanel').classList.toggle('cache-rech', !!rech && !rech.adresse && !compSel && !document.body.classList.contains('implant'));
   rRanger(occ);
   majCave3D();
 }
@@ -2029,16 +2034,30 @@ function rechercheCave(occ) {
   }
   return { q, cases, rays, vins, adresse: !vins.length && cases.size > 0 };
 }
+// surligne q (déjà passé par norm) dans txt, sans tenir compte des accents ni de la casse ; renvoie du HTML échappé
+function surligne(txt, q) {
+  txt = String(txt); const ch = [...txt], n = ch.map(c => c.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase());
+  if (!q || n.some(x => x.length !== 1)) return esc(txt);   // raccourci : un caractère qui change de longueur (ligature…) → pas de surlignage
+  const i = n.join('').indexOf(q); if (i < 0) return esc(txt);
+  return esc(ch.slice(0, i).join('')) + '<mark>' + esc(ch.slice(i, i + q.length).join('')) + '</mark>' + esc(ch.slice(i + q.length).join(''));
+}
 function rResultats(rech) {
   const el = $('#caveRes'); el.hidden = !rech; if (!rech) return;
   if (rech.adresse) {
     const [k] = rech.cases; const [ray, face, col, niv] = k.split('|');
     el.innerHTML = `<h3>Adresse trouvée</h3><button class="link" data-go="${k}">${esc(codeCase(rayById(ray), face, +col, +niv))}</button>`;
-  } else el.innerHTML = `<h3>Trouvé : ${rech.vins.length} vin(s)</h3>` + (rech.vins.slice(0, 30).map(v => {
+  } else el.innerHTML = `<h3>Trouvé : ${rech.vins.length} vin${rech.vins.length > 1 ? 's' : ''}</h3>` + (rech.vins.slice(0, 30).map(v => {
     const parCase = {}; v.positions.forEach(p => { const k = ck(p.ray, p.face, p.col, p.niv); parCase[k] = (parCase[k] || 0) + 1; });
     const ou = Object.entries(parCase).sort((a, b) => { const A = a[0].split('|'), B = b[0].split('|'); return cmpRoute({ ray: A[0], face: A[1], col: +A[2], niv: +A[3], pos: 0 }, { ray: B[0], face: B[1], col: +B[2], niv: +B[3], pos: 0 }); })
       .map(([k, n]) => { const [ray, face, col, niv] = k.split('|'); return `<button class="link code" data-go="${k}">${esc(codeCase(rayById(ray), face, +col, +niv))}</button>${n > 1 ? ' ×' + n : ''}`; }).join(' ');
-    return `<p style="margin:6px 0">${dot(v.couleur)}${lienVin(v)}<br>${ou || ''}${nonRangees(v) ? ` <span class="muted">${nonRangees(v)} non rangée(s)</span>` : ''}</p>`;
+    // désignation complète (Félix, 20/12/2026 : « j'ai qu'une partie de la désignation du vin ») ; le mot tapé est surligné, et un champ non affiché qui a trouvé le vin est ajouté
+    const q = rech.q, titre = [v.domaine && !norm(v.nom).includes(norm(v.domaine)) ? v.domaine : '', v.nom, v.millesime].filter(Boolean).join(' ');
+    const autres = [v.appellation, v.region, v.cepages].filter(Boolean);
+    const vu = norm([titre, ...autres].join(' ')).includes(q) ? [] : [['fournisseur', v.fournisseur]].filter(([, x]) => x && norm(x).includes(q));
+    const nr = nonRangees(v);
+    return `<div class="res-vin">${dot(v.couleur)}<button type="button" class="link" data-fiche="${v.id}" title="Voir la fiche"><b>${surligne(titre, q)}</b></button>
+      ${autres.length || vu.length ? `<div class="muted">${[...autres.map(x => surligne(x, q)), ...vu.map(([l, x]) => `${l} : ${surligne(x, q)}`)].join(' · ')}</div>` : ''}
+      <div>${ou || ''}${nr ? ` <span class="muted">${nr} non rangée${nr > 1 ? 's' : ''}</span>` : ''}</div></div>`;
   }).join('') || '<p class="muted">Aucune bouteille ne correspond.</p>');
 }
 function allerCase(k) {
@@ -3847,7 +3866,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 22:57";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:00";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
