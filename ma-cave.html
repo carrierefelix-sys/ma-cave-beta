@@ -241,6 +241,8 @@ addEventListener('error', function (e) { var t = e.target;
      Téléphone dans Ma cave : 3D plein écran sans défilement (body.cave3d, plus bas). */
   @media (pointer: coarse) { .v3 canvas { touch-action: pan-y; } }
   #caveIcones, .feuille-ferme { display: none; }
+  .case-tete { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; } .case-tete .code { font-size: 20px; padding: 3px 10px; } .case-tete > span:last-child { color: var(--muted); }
+  .case-vin, .case-ranger { margin: 8px 0 12px; } .case-vin .row, .case-ranger .row { gap: 6px; margin-top: 6px; }
   th { background: transparent; color: var(--muted); font-weight: 500; }
   th, td { border-bottom: .5px solid var(--line); }
   button, .btn { border-radius: 2px; border: .5px solid var(--ink); background: transparent; font-weight: 500; }
@@ -333,9 +335,9 @@ addEventListener('error', function (e) { var t = e.target;
     .ic-ranger { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M10 2.5h4v5c0 1 3 2 3 5V21H7v-8.5c0-3 3-4 3-5z'/%3E%3Cpath d='M12 12v5M9.5 14.5 12 17l2.5-2.5'/%3E%3C/svg%3E"); }
     body.cave3d #caveCote { display: none !important; }
     body.cave3d.feuille-infos #caveCote, body.cave3d.feuille-ranger #caveCote { display: flex !important; position: fixed; z-index: 34; left: 0; right: 0; min-width: 0 !important;
-          bottom: calc(66px + env(safe-area-inset-bottom)); height: 46vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+          bottom: calc(66px + env(safe-area-inset-bottom)); max-height: 36vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
           padding: 0 10px 12px; background: var(--bg); border-top: .5px solid var(--or2); border-radius: 14px 14px 0 0; box-shadow: 0 -16px 40px rgba(0,0,0,.45); }
-    body.cave3d.feuille-infos #v-cave .v3, body.cave3d.feuille-ranger #v-cave .v3 { bottom: calc(46vh + 60px + env(safe-area-inset-bottom)); }   /* la 3D se range au-dessus de la feuille : la case choisie reste visible */
+    body.cave3d.feuille-infos #v-cave .v3, body.cave3d.feuille-ranger #v-cave .v3 { bottom: calc(var(--hf, 36vh) + 60px + env(safe-area-inset-bottom)); }   /* la 3D se range au-dessus de la feuille : la case choisie reste visible */
     body.cave3d .feuille-ferme { display: block; position: sticky; top: 0; z-index: 1; align-self: flex-end; margin: 0 -10px -6px 0; border: 0; background: var(--bg); color: var(--muted); font-size: 18px; padding: 8px 14px; }
     body.cave3d.feuille-infos #rangerPanel, body.cave3d.feuille-ranger #caveRes, body.cave3d.feuille-ranger #cavePanel { display: none !important; }
     body.cave3d.feuille-infos #caveIcones, body.cave3d.feuille-ranger #caveIcones { display: none; }
@@ -477,7 +479,7 @@ addEventListener('error', function (e) { var t = e.target;
     .nav-ajout svg { filter: drop-shadow(0 8px 14px rgba(0,0,0,.6)); }
     body.cave3d .v3-bulle { bottom: calc(96px + env(safe-area-inset-bottom)); }
     body.cave3d.feuille-infos #caveCote, body.cave3d.feuille-ranger #caveCote { bottom: calc(86px + env(safe-area-inset-bottom)); border-top-color: var(--verre-haut); }
-    body.cave3d.feuille-infos #v-cave .v3, body.cave3d.feuille-ranger #v-cave .v3 { bottom: calc(46vh + 80px + env(safe-area-inset-bottom)); }
+    body.cave3d.feuille-infos #v-cave .v3, body.cave3d.feuille-ranger #v-cave .v3 { bottom: calc(var(--hf, 36vh) + 80px + env(safe-area-inset-bottom)); }
     body.cave3d #salle, body.cave3d #caveQ { background: rgba(28,18,16,.72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--ink); }
     #caveIcones button { background: rgba(28,18,16,.72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--or); border-color: rgba(201,163,91,.4); }
     #caveIcones .badge { background: var(--or); color: #1a1110; }
@@ -1760,6 +1762,8 @@ function majCave3D() {
 }
 $('#caveIcones').onclick = e => { const x = e.target.closest('[data-f]'); if (x) { feuilleCave = x.dataset.f; majCave3D(); } };
 $('#fermeFeuille').onclick = () => { feuilleCave = null; majCave3D(); };
+// la feuille prend la hauteur de son contenu ; la 3D se range juste au-dessus (--hf)
+new ResizeObserver(() => document.body.style.setProperty('--hf', $('#caveCote').offsetHeight + 'px')).observe($('#caveCote'));
 telephone.addEventListener('change', () => { if (vue === 'cave') rCave(); });
 $('#btnReglages').onclick = e => { e.stopPropagation(); $('#menuReglages').hidden = !$('#menuReglages').hidden; };
 $('#menuReglages').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { $('#menuReglages').hidden = true; aller(b.dataset.r); } };
@@ -2061,6 +2065,21 @@ function panneauCase0(el, occ) {
     : '<p class="hint">Choisissez d\'abord un vin dans « Ranger un vin » ci-dessous.</p>'}
     <details style="margin-top:12px"><summary>Modifier cette case</summary><div class="fgrid etroit" id="cfgCase" style="margin-top:8px">${champsCase(cfg, 'c')}</div>
       <p class="hint">Appliquer à :</p><div class="row" style="gap:6px"><button class="small" data-app="case">cette case</button><button class="small" data-app="col">toute la colonne</button><button class="small" data-app="niv">tout le niveau</button><button class="small" data-app="face">toute la face</button><button class="small" data-app="reset">revenir au défaut</button></div></details>`;
+  if (!document.body.classList.contains('implant')) {   // Ma cave (Félix, 20/12/2026 : « simple, clair, précis, pas de blabla ») : l'adresse, ce qu'il y a dedans, les gestes
+    const nb = cont.length, plusieurs = cap > 1;
+    h = `<div class="case-tete"><span class="code">${esc(codeCase(r, face, col, niv))}</span><span>${nb ? (plusieurs ? `${nb} / ${cap} bouteilles` : '1 bouteille') :plusieurs ? 'Vide · ' + cap + ' places' : 'Vide'}</span></div>`;
+    if (deplacement) h += `<p><button class="primary" id="deposer" ${lib.length ? '' : 'disabled'}>Déposer ici</button> ${lib.length ? '' : '<span class="muted">case pleine</span>'}</p>`;
+    h += Object.entries(grp).map(([id, ps]) => { const v = vinById(id), pl = cfg.type !== 'casier' ? ps.map(p => libPos(cfg, p.pos)).filter(Boolean).join(', ') : '';
+      return `<div class="case-vin">${dot(v.couleur)}${lienVin(v)}${ps.length > 1 ? ' ×' + ps.length : ''}${pl ? ` <span class="muted">${esc(pl)}</span>` : ''}
+        <div class="row"><button class="small primary" data-act="boire" data-v="${id}">🍷 Boire</button><button class="small" data-act="pick" data-v="${id}">🧺 Prélever</button><button class="small" data-act="dep" data-v="${id}">Déplacer</button></div></div>`; }).join('');
+    if (vR && lib.length && nonRangees(vR)) {   // « Ranger ici » seulement s'il y a de la place et une bouteille à ranger
+      h += `<div class="case-ranger">${dot(vR.couleur)}${esc(nomCourt(vR))} · ${nonRangees(vR)} à ranger
+        <div class="row"><input id="nbIci" type="number" min="1" value="${Math.min(nonRangees(vR), lib.length) || 1}" style="width:70px" aria-label="Nombre de bouteilles"><button class="small primary" id="rangerIci" ${lib.length && nonRangees(vR) ? '' : 'disabled'}>Ranger ici</button></div></div>`;
+      if (cfg.type === 'alveoles' && plusieurs && cap <= 48) { const pris = new Set(cont.map(o => o.p.pos));
+        h += `<div class="slots" style="grid-template-columns:repeat(${Math.min(cfg.cap || 1, 8)},28px)">${Array.from({ length: cap }, (_, i) => pris.has(i) ? '<button class="p" disabled></button>' : `<button data-pos="${i}" aria-label="${esc(libPos(cfg, i) || 'place libre')}"></button>`).join('')}</div>`; }
+    }
+    h += '<div id="cfgCase" hidden></div>';
+  }
   el.innerHTML = h;
   el.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
     const v = vinById(b.dataset.v), p = grp[v.id][grp[v.id].length - 1];   // la plus en arrière / la dernière
@@ -2281,7 +2300,7 @@ function init3D() {
       capsule: new T.MeshStandardMaterial({ color: 0xffffff, roughness: .3, metalness: .8, envMapIntensity: 1.1 }),
       cellule: new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
       trouve: new T.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: .3, depthWrite: false }),
-      choix: new T.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: .14, depthWrite: false }),
+      choix: new T.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: .38, depthWrite: false }),   // case choisie : bien visible, même petite à l'écran
       choixTrait: new T.LineBasicMaterial({ color: 0xffd54a }),
       sol: matPhoto('tomettes', {}, { envMapIntensity: .3 }),
       mur: matPhoto('pierre', {}, { side: T.BackSide, envMapIntensity: .25, color: 0xd8cfc4 }),
@@ -2812,8 +2831,12 @@ function r3d(occ, rech) {
   $('#v3titre').textContent = r ? `Rayonnage ${r.code}${r.faces > 1 ? ' · ' + nomCote(r, faceSel) : ''} · ${STYLES[r.style]?.nom || ''}` : etat.salles.find(s => s.id === salleSel).nom;
   $('#v3faces').innerHTML = r && r.faces > 1 ? ['A', 'B'].map(f => `<button class="small ${f === faceSel ? 'on' : ''}" data-v3face="${f}">${esc(nomCote(r, f))}</button>`).join(' ') : '';
   $('#v3anim').value = etat.reglages.anim;
-  const cle = r ? r.id + faceSel : '';
-  if (cle !== G3.vise) { const premier = G3.vise == null; G3.vise = cle; if (r) viserRayon(r, faceSel, premier); else vueEnsemble(premier); }
+  // téléphone : la case choisie vient au centre, de près (Félix, 20/12/2026 : « on ne sait pas où on regarde »)
+  const cel = r && compSel && matchMedia('(max-width: 640px)').matches && !document.body.classList.contains('implant') && G3.cellules.find(c => c.r === r && c.face === compSel.face && c.col === compSel.col && c.niv === compSel.niv);
+  const cle = r ? r.id + faceSel + (cel ? cel.k : '') : '';
+  if (cle !== G3.vise) { const premier = G3.vise == null; G3.vise = cle;
+    if (cel) { const p = new THREE.Vector3().setFromMatrixPosition(cel.m), dir = new THREE.Vector3(0, 0, geoRay(r).n(faceSel)).applyQuaternion(quatRay(r)); viser(p, 1.1, Math.atan2(dir.x, dir.z), 1.5, premier); }
+    else if (r) viserRayon(r, faceSel, premier); else vueEnsemble(premier); }
   G3.sale = true;
 }
 $('#modesCave').onclick = e => {
@@ -3179,7 +3202,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:39";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:42";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
