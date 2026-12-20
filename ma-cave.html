@@ -232,8 +232,10 @@ addEventListener('error', function (e) { var t = e.target;
   .kpi .l, th, .f-bloc h3, label { font-variant: small-caps; text-transform: lowercase; letter-spacing: .1em; font-size: 13px; }
   label > input, label > select, label > textarea { font-variant: normal; letter-spacing: normal; text-transform: none; }
   .elev table { box-shadow: none; }
-  /* raccourci : au doigt, glisser verticalement fait défiler la page (on perd l'inclinaison de la caméra) ; à revoir si les parents la regrettent */
+  /* tablette, et téléphone en Construction de la cave : la 3D est dans la page, glisser verticalement fait défiler la page.
+     Téléphone dans Ma cave : 3D plein écran sans défilement (body.cave3d, plus bas). */
   @media (pointer: coarse) { .v3 canvas { touch-action: pan-y; } }
+  #caveIcones, .feuille-ferme { display: none; }
   th { background: transparent; color: var(--muted); font-weight: 500; }
   th, td { border-bottom: .5px solid var(--line); }
   button, .btn { border-radius: 2px; border: .5px solid var(--ink); background: transparent; font-weight: 500; }
@@ -306,6 +308,32 @@ addEventListener('error', function (e) { var t = e.target;
     .kpi .v { font-size: 26px; }
     .v3-anim, .v3-aide { display: none; }
     .f-tete { margin: 10px; padding: 22px 14px 16px; }
+    /* Ma cave : 3D plein écran, la page ne défile plus (Félix, 20/12/2026) */
+    html:has(body.cave3d), body.cave3d { overflow: hidden; overscroll-behavior: none; }
+    body.cave3d nav { touch-action: none; }
+    body.cave3d #v-cave .v3 { position: fixed; inset: 0; height: auto; z-index: 30; border-radius: 0; box-shadow: none; }
+    body.cave3d .v3 canvas { touch-action: none; }
+    body.cave3d #v-cave > .row:has(#salle) { position: fixed; z-index: 33; top: calc(8px + env(safe-area-inset-top)); left: 10px; right: 10px; margin: 0 !important; flex-wrap: nowrap; gap: 6px; }
+    body.cave3d #salle { flex: none; max-width: 40% !important; }
+    body.cave3d #caveQ { flex: 1; min-width: 0; max-width: none !important; }
+    body.cave3d #salle, body.cave3d #caveQ { background: rgba(251,247,239,.93); box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+    body.cave3d .v3-barre { top: calc(60px + env(safe-area-inset-top)); }
+    body.cave3d .v3-bulle { left: 10px; right: 10px; width: auto; bottom: calc(84px + env(safe-area-inset-bottom)); }
+    body.cave3d #bandeau { position: fixed; z-index: 33; top: calc(104px + env(safe-area-inset-top)); left: 10px; right: 10px; }
+    body.cave3d #caveIcones { display: flex; flex-direction: column; gap: 10px; position: fixed; z-index: 33; right: 12px; top: calc(110px + env(safe-area-inset-top)); }
+    #caveIcones button { position: relative; width: 46px; height: 46px; padding: 0; border-radius: 50%; border: .5px solid var(--or2); background: rgba(251,247,239,.94); color: var(--accent); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+    #caveIcones button::before { content: ""; position: absolute; inset: 11px; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+    #caveIcones .badge { position: absolute; top: -4px; right: -4px; min-width: 18px; background: var(--accent); color: #fff; border-radius: 99px; font-size: 11px; line-height: 18px; padding: 0 5px; }
+    .ic-infos { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E"); }
+    .ic-ranger { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.6'%3E%3Cpath d='M10 2.5h4v5c0 1 3 2 3 5V21H7v-8.5c0-3 3-4 3-5z'/%3E%3Cpath d='M12 12v5M9.5 14.5 12 17l2.5-2.5'/%3E%3C/svg%3E"); }
+    body.cave3d #caveCote { display: none !important; }
+    body.cave3d.feuille-infos #caveCote, body.cave3d.feuille-ranger #caveCote { display: flex !important; position: fixed; z-index: 34; left: 0; right: 0; min-width: 0 !important;
+          bottom: calc(66px + env(safe-area-inset-bottom)); height: 46vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+          padding: 0 10px 12px; background: var(--bg); border-top: .5px solid var(--or2); border-radius: 14px 14px 0 0; box-shadow: 0 -16px 40px rgba(0,0,0,.45); }
+    body.cave3d.feuille-infos #v-cave .v3, body.cave3d.feuille-ranger #v-cave .v3 { bottom: calc(46vh + 60px + env(safe-area-inset-bottom)); }   /* la 3D se range au-dessus de la feuille : la case choisie reste visible */
+    body.cave3d .feuille-ferme { display: block; position: sticky; top: 0; z-index: 1; align-self: flex-end; margin: 0 -10px -6px 0; border: 0; background: var(--bg); color: var(--muted); font-size: 18px; padding: 8px 14px; }
+    body.cave3d.feuille-infos #rangerPanel, body.cave3d.feuille-ranger #caveRes, body.cave3d.feuille-ranger #cavePanel { display: none !important; }
+    body.cave3d.feuille-infos #caveIcones, body.cave3d.feuille-ranger #caveIcones { display: none; }
   }
 </style>
 <script src="catalogue.js"></script>
@@ -387,12 +415,15 @@ addEventListener('error', function (e) { var t = e.target;
     <div id="bandeau"></div>
     <div class="row" style="align-items:flex-start">
       <div id="caveMain" style="flex:2;min-width:320px"></div>
-      <div style="flex:1;min-width:290px;display:flex;flex-direction:column;gap:12px">
+      <div id="caveCote" style="flex:1;min-width:290px;display:flex;flex-direction:column;gap:12px">
+        <button class="feuille-ferme" id="fermeFeuille" aria-label="Fermer">✕</button>
         <div class="card consult-only" id="caveRes" hidden></div>
         <div class="card" id="cavePanel"></div>
         <div class="card consult-only" id="rangerPanel"></div>
       </div>
     </div>
+    <!-- téléphone, vue 3D plein écran : les panneaux s'ouvrent en feuille par ces icônes -->
+    <div id="caveIcones"><button data-f="infos" aria-label="Détails de la cave" class="ic-infos"></button><button data-f="ranger" aria-label="Vins à ranger" class="ic-ranger"><span class="badge" id="badgeRanger" hidden></span></button></div>
   </section>
 
   <!-- PRÉLÈVEMENT -->
@@ -890,7 +921,7 @@ $('#nav').onclick = e => { const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.a === 'ajout') return $('#btnAjout').click();
   aller(b.dataset.v); };
 function aller(v) {
-  vue = v;
+  vue = v; document.body.classList.remove('cave3d', 'feuille-infos', 'feuille-ranger');   // rCave les remet si besoin
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'implant' || v === 'cave') { const ch = modeImplant !== (v === 'implant'); modeImplant = v === 'implant'; document.body.classList.toggle('implant', modeImplant);
     if (ch) { compSel = null; deplacement = null; if (typeof terminerAnim3D === 'function' && typeof G3 !== 'undefined' && G3.el) terminerAnim3D(); } }
@@ -1485,7 +1516,26 @@ function rCave() {
   rResultats(rech);
   rPanneau(occ);
   rRanger(occ);
+  majCave3D();
 }
+/* Téléphone (Félix, 20/12/2026) : dans Ma cave, la 3D occupe tout l'écran, la page ne défile plus ;
+   la pièce et la recherche flottent en haut, les panneaux (détails, à ranger) s'ouvrent en feuille depuis des icônes. */
+const telephone = matchMedia('(max-width: 640px)');
+let feuilleCave = null, sigFeuille = '';
+function majCave3D() {
+  const b = document.body, on = telephone.matches && vue === 'cave' && !b.classList.contains('implant') && !!$('#caveMain .v3');
+  b.classList.toggle('cave3d', on);
+  const n = etat.vins.filter(v => nonRangees(v) > 0).length;
+  $('#badgeRanger').hidden = !n; $('#badgeRanger').textContent = n;
+  // ouverture automatique quand il y a quelque chose de nouveau à montrer : une case choisie, une recherche, un vin à ranger
+  const sig = [compSel ? [rayOuvert, compSel.face, compSel.col, compSel.niv].join('|') : '', $('#caveQ').value.trim(), rangerVin || ''].join('#');
+  if (sig !== sigFeuille) { sigFeuille = sig; if (rangerVin && !compSel) feuilleCave = 'ranger'; else if (compSel || $('#caveQ').value.trim()) feuilleCave = 'infos'; }
+  b.classList.toggle('feuille-infos', on && feuilleCave === 'infos');
+  b.classList.toggle('feuille-ranger', on && feuilleCave === 'ranger');
+}
+$('#caveIcones').onclick = e => { const x = e.target.closest('[data-f]'); if (x) { feuilleCave = x.dataset.f; majCave3D(); } };
+$('#fermeFeuille').onclick = () => { feuilleCave = null; majCave3D(); };
+telephone.addEventListener('change', () => { if (vue === 'cave') rCave(); });
 $('#btnReglages').onclick = e => { e.stopPropagation(); $('#menuReglages').hidden = !$('#menuReglages').hidden; };
 $('#menuReglages').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { $('#menuReglages').hidden = true; aller(b.dataset.r); } };
 document.addEventListener('click', e => { if (!e.target.closest('#menuReglages')) $('#menuReglages').hidden = true; });
@@ -2341,26 +2391,33 @@ function boucle3D(now) {
   if (!actif) return;
   placerCamera(); masquerObstacles(); G3.ren.render(G3.scene, G3.cam);
 }
+function deplacer3D(dx, dy) {   // translation de la cible, parallèle au sol
+  const k = ctl.r * .0016, droite = new THREE.Vector3().setFromMatrixColumn(G3.cam.matrix, 0), avant = new THREE.Vector3(Math.sin(ctl.th), 0, Math.cos(ctl.th));
+  ctl.target.addScaledVector(droite, -dx * k).addScaledVector(avant, -dy * k);
+}
 function evenements3D() {
   const c = G3.ren.domElement, ptrs = new Map(); let gl = null, pinch = null;
   c.addEventListener('contextmenu', e => e.preventDefault());
   c.addEventListener('pointerdown', e => {
     c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     gl = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, btn: e.button, shift: e.shiftKey, bouge: false };
-    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), r: ctl.r }; }
+    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), r: ctl.r, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
   });
   c.addEventListener('pointermove', e => {
     if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch && ptrs.size === 2) { const [a, b] = [...ptrs.values()]; ctl.r = Math.min(40, Math.max(.3, pinch.r * pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)))); gl.bouge = true; ctl.goal = null; G3.sale = true; return; }
+    if (pinch && ptrs.size === 2) {   // deux doigts : pincer = zoom, glisser = se déplacer
+      const [a, b] = [...ptrs.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      ctl.r = Math.min(40, Math.max(.3, pinch.r * pinch.d / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y))));
+      deplacer3D(mx - pinch.mx, my - pinch.my); pinch.mx = mx; pinch.my = my;
+      gl.bouge = true; ctl.goal = null; G3.sale = true; return;
+    }
     if (!gl) return;
     const dx = e.clientX - gl.x, dy = e.clientY - gl.y; gl.x = e.clientX; gl.y = e.clientY;
     if (Math.abs(e.clientX - gl.x0) + Math.abs(e.clientY - gl.y0) > 5) gl.bouge = true;
     if (!gl.bouge) return;
     ctl.goal = null;
-    if (gl.btn === 2 || gl.btn === 1 || gl.shift) {
-      const k = ctl.r * .0016, droite = new THREE.Vector3().setFromMatrixColumn(G3.cam.matrix, 0), avant = new THREE.Vector3(Math.sin(ctl.th), 0, Math.cos(ctl.th));
-      ctl.target.addScaledVector(droite, -dx * k).addScaledVector(avant, -dy * k);
-    } else { ctl.th -= dx * .006; ctl.ph = Math.min(1.55, Math.max(.12, ctl.ph - dy * .006)); }
+    if (gl.btn === 2 || gl.btn === 1 || gl.shift) deplacer3D(dx, dy);
+    else { ctl.th -= dx * .006; ctl.ph = Math.min(1.55, Math.max(.12, ctl.ph - dy * .006)); }
     G3.sale = true;
   });
   const fin = e => {
@@ -2845,7 +2902,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 17:00";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 17:09";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
