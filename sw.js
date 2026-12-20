@@ -1,7 +1,7 @@
 /* Service worker de Ma Cave : garde l'appli entière sur l'appareil (vins.js compris) pour qu'elle marche sans réseau.
    supports.py remplace FICHIERS par { fichier: empreinte } à chaque construction : une publication qui change un fichier
    change ce script, le navigateur le voit et télécharge seulement les fichiers changés. */
-const FICHIERS = {"ma-cave.html": "700ed769d774e965", "vins.js": "013aae16f8e37925", "manifest.webmanifest": "7d5bc9385c9bd587", "firebase/firebase-app.js": "65292d77a2a54cee", "firebase/firebase-auth.js": "ffdd383a7e65e944", "firebase/firebase-firestore.js": "b87f4ee8a191b3b5", "icones/icone-180.png": "6ae4635ee1dd1094", "icones/icone-192.png": "ff01b5bf2e570354", "icones/icone-512.png": "b328e2dc9ff13000", "catalogue.js": "546e8144882d1d77"};
+const FICHIERS = {"ma-cave.html": "c02267e89e010441", "vins.js": "013aae16f8e37925", "manifest.webmanifest": "7d5bc9385c9bd587", "firebase/firebase-app.js": "65292d77a2a54cee", "firebase/firebase-auth.js": "ffdd383a7e65e944", "firebase/firebase-firestore.js": "b87f4ee8a191b3b5", "icones/icone-180.png": "e7155dd5e5f8c3f3", "icones/icone-192.png": "23ae80f55e72222f", "icones/icone-512.png": "a2ec66139cffbac8", "catalogue.js": "546e8144882d1d77"};
 const CACHE = 'ma-cave';
 const cle = (f, h) => new URL(f + '?v=' + h, self.registration.scope).href;
 const empreinte = async buf => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join('');
