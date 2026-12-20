@@ -74,6 +74,16 @@ window.SOURCES_DONNEES = [
 "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/"
 },
 {
+"nom": "PaddleOCR PP-OCRv5 (PaddlePaddle), modèles de lecture du texte des étiquettes, convertis en ONNX par RapidOCR",
+"licence": "Apache 2.0",
+"lien": "https://github.com/PaddlePaddle/PaddleOCR"
+},
+{
+"nom": "onnxruntime-web 1.31.1 (Microsoft), moteur d'exécution des modèles de lecture des étiquettes",
+"licence": "MIT",
+"lien": "https://github.com/microsoft/onnxruntime"
+},
+{
 "nom": "Textures Poly Haven",
 "licence": "CC0",
 "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr"

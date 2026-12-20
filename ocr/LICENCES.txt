@@ -1,0 +1,6 @@
+Reconnaissance d'étiquette, fichiers tiers :
+- onnxruntime-web 1.31.1 (Microsoft, licence MIT) : ort.wasm.min.js, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm (paquet npm onnxruntime-web).
+- PaddleOCR PP-OCRv5 (PaddlePaddle, licence Apache 2.0), convertis en ONNX par RapidOCR (Apache 2.0) :
+  det.onnx = ch_PP-OCRv5_det_mobile.onnx, rec.onnx = latin_PP-OCRv5_rec_mobile.onnx,
+  latin_dict.txt = liste des caractères du modèle latin (métadonnée « character » de rec.onnx).
+  Source : https://www.modelscope.cn/models/RapidAI/RapidOCR (v3.10.0).
