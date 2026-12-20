@@ -127,6 +127,7 @@ addEventListener('error', function (e) { var t = e.target;
   .f-chiffres div { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
   .f-chiffres b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
   .f-chiffres span { font-size: 12.5px; color: var(--muted); }
+  .f-estim { margin: 10px 2px 0; font-size: 13.5px; } .f-estim.muted { color: var(--muted); } .f-estim a { color: inherit; }
   .f-bloc { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 14px; }
   .f-bloc h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
   .f-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -151,7 +152,7 @@ addEventListener('error', function (e) { var t = e.target;
   .f-pied { position: sticky; bottom: 0; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; padding: 14px 28px; background: rgba(250,247,245,.96); border-top: 1px solid var(--line); margin-top: 16px; }
   @media (max-width: 640px) { .f-chiffres { grid-template-columns: 1fr 1fr; } .f-2col { grid-template-columns: 1fr; } .f-tete { padding: 20px; gap: 14px; } .f-titre h2 { font-size: 23px; } .f-corps, .f-pied { padding-left: 16px; padding-right: 16px; } }
   /* vue 3D */
-  .v3 { position: relative; height: min(74vh, 700px); border-radius: 14px; overflow: hidden; background: #16100f; }
+  .v3 { position: relative; height: min(74vh, 700px); border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at 50% 42%, #2a1d1a, #150e0d 78%); }   /* le moteur rend sur fond transparent : ce dégradé se voit autour de la pièce (réglable par le thème) */
   .v3 canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
   .v3 canvas:active { cursor: grabbing; }
   .v3-barre { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; pointer-events: none; }
@@ -339,6 +340,178 @@ addEventListener('error', function (e) { var t = e.target;
     body.cave3d.feuille-infos #rangerPanel, body.cave3d.feuille-ranger #caveRes, body.cave3d.feuille-ranger #cavePanel { display: none !important; }
     body.cave3d.feuille-infos #caveIcones, body.cave3d.feuille-ranger #caveIcones { display: none; }
   }
+  /* ===== thème « Le Chai, en verre » (piste B3, validée par Félix le 20/12/2026) : posé en dernier, il passe devant tout le reste =====
+     Fond sombre de pierre, panneaux de verre dépoli, laiton et ivoire ; la couleur du vin en filet (--vc, posé par table() et rAccords()).
+     Maquette : essais/visuels/maquettes/piste-b3-chai-verre.html. --pierre et --chene sont posés par rDash() à partir de TEXTURES. */
+  :root { color-scheme: dark;
+    --bg: #150e0d; --card: rgba(255,240,220,.06); --ink: #efe2c8; --muted: #a8977f; --line: rgba(255,236,200,.13);
+    --accent: #c9a35b; --accent-2: #c9a35b; --hl: #f0c96a; --or: #c9a35b; --or2: #8d7040;
+    --rouge: #a3243f; --rose: #e98fa3; --autre: #8a8f8f;
+    --s1: #e0c07a; --s2: #b5405e;   /* courbe : valeur en laiton, coût en bordeaux */
+    --laiton: linear-gradient(180deg, #e9cf8e, #b38c45 45%, #8a6528 55%, #c9a35b);
+    --verre: linear-gradient(140deg, rgba(255,240,220,.09), rgba(255,240,220,.03) 60%), rgba(28,18,16,.62);
+    --verre-bord: rgba(255,236,200,.12); --verre-haut: rgba(255,236,200,.26);
+    --serif: Didot, "Bodoni 72", "Bodoni MT", Georgia, serif; }
+  body { background: var(--bg); color: var(--ink); }
+  body::before { content: ""; position: fixed; inset: -80px; z-index: -1; pointer-events: none;
+    background: radial-gradient(120% 50% at 50% 0%, rgba(255,180,110,.10), transparent 70%), linear-gradient(rgba(21,14,13,.9), rgba(21,14,13,.96)), var(--pierre, none) 0 0 / 320px; }
+  ::selection { background: rgba(201,163,91,.4); }
+  a { color: var(--or); }
+  /* verre dépoli : un seul réglage pour tous les panneaux */
+  .card, table, .f-bloc, .f-chiffres div, #liste tr, #reco tr, #histo tr, #aboire .etagere, .v3-bulle, #caveRes, #cavePanel, #rangerPanel {
+    background: var(--verre) !important; -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+    border: 1px solid var(--verre-bord) !important; border-top-color: var(--verre-haut) !important; border-radius: 16px;
+    box-shadow: 0 12px 30px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.05) !important; }
+  table { overflow: hidden; }
+  #liste tr, #reco tr, #histo tr { -webkit-backdrop-filter: none; backdrop-filter: none; }   /* des dizaines de cartes : pas de flou, il coûte cher sur iPhone */
+  header { border-bottom: 1px solid var(--line); }
+  header h1 { color: var(--ink); font-weight: 400; }
+  .mono { color: var(--or); border-color: var(--or2); box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 3.5px var(--or2); }
+  nav button { color: var(--muted); }
+  nav button.on, nav button:hover { color: var(--ink); box-shadow: inset 0 -1.5px 0 var(--or); }
+  nav .badge { background: var(--or); color: #1a1110; }
+  h2, h3 { color: var(--ink); font-weight: 400; }
+  .muted, .hint, label, th, .kpi .l { color: var(--muted); }
+  th { background: rgba(255,255,255,.03); }
+  th, td { border-bottom-color: var(--line); }
+  tr.grp td, .grp { background: rgba(255,255,255,.04); }
+  /* chiffres du tableau de bord : plaques de laiton */
+  .kpi .v { font: 400 30px var(--serif); background: var(--laiton); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .kpi .l { font: 500 10.5px system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; font-variant: normal; }
+  .kpi .l .link { color: var(--or); }
+  /* boutons et champs */
+  button, .btn { border-radius: 10px; border: 1px solid rgba(255,236,200,.22); background: rgba(255,255,255,.05); color: var(--ink); }
+  button:hover:not(:disabled), .btn:hover { background: rgba(255,255,255,.1); }
+  button.primary { background: var(--laiton); color: #1a1110; border: 0; font-weight: 600; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+  button.link { background: none; border: 0; color: var(--or); }
+  #liste .link, #reco .link, #aboire .link { text-decoration: none; }
+  #liste button.link b, #reco button.link b, button.link b { color: var(--ink); }
+  input, select, textarea { background: rgba(255,255,255,.06); border: 1px solid rgba(255,236,200,.18); border-radius: 10px; color: var(--ink); }
+  input::placeholder, textarea::placeholder { color: #8a7a68; }
+  input:focus, select:focus, textarea:focus { outline: 1.5px solid var(--or); }
+  select option, select optgroup { background: #221715; color: var(--ink); }
+  input[type=checkbox], input[type=radio] { accent-color: var(--or); }
+  .bandeau { background: rgba(201,163,91,.12); border: 1px solid rgba(201,163,91,.35); color: var(--ink); border-radius: 12px; }
+  .bar, .jauge > div { background: var(--laiton); } .jauge { background: rgba(255,255,255,.08); }
+  .score { color: var(--or); }
+  /* pastilles : adresses en porte-étiquette, phases en point lumineux */
+  .code { background: rgba(255,255,255,.08); color: var(--ink); border: 1px solid rgba(201,163,91,.4); border-radius: 99px; }
+  .tag { background: rgba(255,255,255,.07); color: var(--ink); }
+  .tag[class*="ph-"] { background: none; padding: 2px 0; font: 600 10.5px system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; font-variant: normal; display: inline-flex; align-items: center; gap: 6px; }
+  .tag[class*="ph-"]::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+  .ph-jeune { --c: #7fb0e8; color: #b9d2ef; } .ph-pret { --c: #8fd07a; color: #c2e3b5; } .ph-apogee { --c: #f0b84a; color: #f3d59a; } .ph-declin { --c: #ff6b6b; color: #ffb0b0; }
+  .tag:not([class*="ph-"]):empty { display: none; }
+  .dot { border-color: rgba(255,255,255,.25); }
+  /* fenêtres */
+  dialog { background: #1d1412; color: var(--ink); border: 1px solid var(--verre-bord); border-top-color: var(--verre-haut); border-radius: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  dialog::backdrop { background: rgba(8,4,3,.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  /* fiche du vin : la bouteille posée sur une étagère de verre */
+  dialog.fiche { background: #1a1110; }
+  .f-tete { background: radial-gradient(ellipse 50% 60% at 50% 40%, rgba(255,175,90,.22), transparent 70%) !important; border: 0; outline: 0; margin: 0; padding: 30px 20px 18px; }
+  .f-tete .ferme { left: 14px; right: auto; background: rgba(255,255,255,.07); border: 1px solid rgba(201,163,91,.35); color: var(--or); }
+  .f-tete .ferme:hover { background: rgba(255,255,255,.14); }
+  .f-visuel { position: relative; padding-bottom: 14px; }
+  .f-visuel svg { width: 96px; height: 300px; filter: drop-shadow(0 18px 14px rgba(0,0,0,.6)); }
+  .f-visuel img { width: 150px; height: auto; max-height: 260px; border-radius: 6px; }
+  .f-visuel::after { content: ""; position: absolute; left: -110px; right: -110px; bottom: 6px; height: 12px; border-top: 1px solid rgba(255,240,215,.5); border-radius: 3px;
+    background: linear-gradient(rgba(255,255,255,.3), rgba(255,255,255,.04)); box-shadow: 0 14px 22px rgba(0,0,0,.5); }
+  .f-titre h2 { color: var(--ink); font-size: 36px; }
+  .f-titre .sous { color: var(--muted); }
+  .f-badges .tag.clair { background: rgba(255,255,255,.07); color: var(--ink); border: 1px solid rgba(255,236,200,.15); }
+  .f-chiffres b { color: var(--ink); }
+  .f-bloc h3 { color: var(--or); font: 500 11px system-ui, sans-serif; letter-spacing: .28em; text-transform: uppercase; font-variant: normal; }
+  .f-emp button { background: rgba(255,255,255,.07); border: 1px solid rgba(201,163,91,.4); color: var(--ink); border-radius: 99px; }
+  .f-deg { border-left-color: var(--or); } .f-deg .n { color: var(--or); }
+  .f-pied { background: rgba(26,17,16,.82); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
+  .frise { background: rgba(255,255,255,.08); }
+  .frise .auj { background: var(--ink); } .frise .auj::after { color: var(--ink); }
+  /* graphiques en SVG : leurs couleurs sont écrites en clair dans le code, on les rattrape ici */
+  #courbe line[stroke="#eee"] { stroke: rgba(255,236,200,.08); } #courbe line[stroke="#ccc"] { stroke: rgba(255,236,200,.25); }
+  .chart text { fill: var(--muted); }
+  .tip { background: #241816; border-color: var(--line); color: var(--ink); }
+  /* surfaces claires des greffes (catalogue, réglages, modèles de rayonnage) */
+  .cat-bloc, .cat-choix, #menuReglages { background: var(--verre) !important; border: 1px solid var(--verre-bord) !important; border-radius: 14px; box-shadow: 0 14px 36px rgba(0,0,0,.45) !important; }
+  #menuReglages { background: linear-gradient(140deg, rgba(255,240,220,.09), rgba(255,240,220,.03) 60%), #241816 !important; }
+  .cat-res button, .styles label { background: rgba(255,255,255,.05); color: var(--ink); border-color: var(--line); }
+  .cat-res button:hover, .cat-res button.on, #menuReglages button:hover { background: rgba(201,163,91,.16); border-color: var(--or); color: var(--ink); }
+  .cat-res .creer { color: var(--or); }
+  .cat-res .src, .f-src { color: var(--muted); }
+  .liens-src a, .cat-choix a, .f-infos a { color: var(--or); }
+  .ph-inconnu { --c: #8a7f78; color: #b5aaa0; }
+  .bandeau-cfg { border-bottom-color: var(--line); }
+  /* plan 2D : il reste sur papier, plus lisible */
+  .sol { background: #efe6d6 !important; }
+  /* accueil : la cave en titre, et les bouteilles à ouvrir sur une étagère */
+  #accueil { position: relative; overflow: hidden; border-radius: 20px; margin-bottom: 14px; padding: 34px 22px 22px; min-height: 190px; display: flex; flex-direction: column; justify-content: flex-end;
+    background: radial-gradient(ellipse 70% 60% at 60% 30%, rgba(255,170,90,.2), transparent 70%), linear-gradient(rgba(20,12,10,.6), rgba(20,12,10,.9)), var(--pierre, #2a1d1a) 0 0 / 260px;
+    border: 1px solid var(--verre-bord); border-top-color: var(--verre-haut); box-shadow: 0 14px 34px rgba(0,0,0,.4); }
+  #accueil small { font: 500 11px system-ui, sans-serif; letter-spacing: .32em; text-transform: uppercase; color: var(--or); }
+  #accueil b { display: block; font: 400 52px/1 var(--serif); margin: 8px 0 14px; color: var(--ink); }
+  #accueil b em { color: var(--or); }
+  #accueil button { align-self: flex-start; }
+  #aboire .etagere { padding: 18px 10px 14px; overflow-x: auto; scrollbar-width: none; }
+  #aboire .rangee { display: flex; gap: 6px; min-width: min-content; padding-top: 4px;   /* l'étagère de verre passe sous les bouteilles (144 px) */
+    background: linear-gradient(rgba(255,240,215,.55), rgba(255,240,215,.55)) 0 148px / 100% 1px no-repeat, linear-gradient(rgba(255,255,255,.22), rgba(255,255,255,.03)) 0 149px / 100% 10px no-repeat; }
+  #aboire .rangee > button { flex: 1 0 104px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 0; background: none; padding: 0 4px; color: var(--ink); text-align: center; }
+  #aboire .rangee svg { width: 46px; height: 152px; margin-bottom: 10px; filter: drop-shadow(0 10px 8px rgba(0,0,0,.55)); }
+  #aboire .rangee b { font: 400 16px/1.15 var(--serif); }
+  #aboire .rangee small { font: italic 13px var(--serif); color: var(--muted); }
+  /* 3D */
+  .v3 { box-shadow: 0 0 0 1px var(--verre-bord), 0 16px 40px rgba(0,0,0,.5); border-radius: 16px; }
+  .v3-barre button { background: rgba(28,18,16,.6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--ink); border-color: rgba(255,236,200,.22); }
+  .v3-barre button.on { background: var(--laiton); color: #1a1110; border-color: transparent; }
+  @media (min-width: 641px) {
+    #accueil { min-height: 240px; padding: 40px 34px 30px; } #accueil b { font-size: 64px; }
+  }
+  /* ===== iPhone ===== */
+  @media (max-width: 640px) {
+    body { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+    /* barre du bas : flottante, en verre */
+    nav { left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 4px 6px 6px; border-radius: 26px;
+      background: linear-gradient(140deg, rgba(48,32,28,.72), rgba(22,14,12,.78)); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+      border: 1px solid var(--verre-bord); border-top-color: var(--verre-haut); box-shadow: 0 16px 40px rgba(0,0,0,.55); }
+    nav button.on { color: var(--or); }
+    nav.ouvert { box-shadow: 0 -10px 50px rgba(0,0,0,.6); }
+    nav.ouvert button[data-v]:not([data-v=cave]):not([data-v=vins]):not([data-v=accords]) { color: var(--ink); border-bottom-color: var(--line); }
+    nav.ouvert .nav-plus { color: var(--or); }
+    .nav-ajout svg { filter: drop-shadow(0 8px 14px rgba(0,0,0,.6)); }
+    body.cave3d .v3-bulle { bottom: calc(96px + env(safe-area-inset-bottom)); }
+    body.cave3d.feuille-infos #caveCote, body.cave3d.feuille-ranger #caveCote { bottom: calc(86px + env(safe-area-inset-bottom)); border-top-color: var(--verre-haut); }
+    body.cave3d.feuille-infos #v-cave .v3, body.cave3d.feuille-ranger #v-cave .v3 { bottom: calc(46vh + 80px + env(safe-area-inset-bottom)); }
+    body.cave3d #salle, body.cave3d #caveQ { background: rgba(28,18,16,.72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--ink); }
+    #caveIcones button { background: rgba(28,18,16,.72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--or); border-color: rgba(201,163,91,.4); }
+    #caveIcones .badge { background: var(--or); color: #1a1110; }
+    /* Mes vins en cartes : millésime en colonne, filet de la couleur du vin, bandeau du bas avec l'adresse */
+    #liste tr { position: relative; display: grid; grid-template-columns: 58px auto auto auto 1fr; grid-template-areas: "mil nom nom nom nom" "emp emp qte val ph" "act act act act act";
+      gap: 8px 12px; align-items: center; padding: 14px 14px 10px 18px; border-radius: 18px; margin-bottom: 11px; }
+    #liste tr::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; border-radius: 0 2px 2px 0; background: var(--vc, var(--autre)); box-shadow: 0 0 12px var(--vc, transparent); }
+    #liste td:nth-child(1) { grid-area: nom; } #liste td:nth-child(3) { grid-area: mil; } #liste td:nth-child(4) { grid-area: ph; justify-self: end; text-align: right; min-width: 0; } #liste td:nth-child(4) .tag { white-space: normal; justify-content: flex-end; }
+    #liste td:nth-child(6) { grid-area: qte; } #liste td:nth-child(8) { grid-area: val; } #liste td:nth-child(9) { grid-area: emp; } #liste td:nth-child(10) { grid-area: act; }
+    #liste td:nth-child(3) { align-self: stretch; display: flex; align-items: center; padding-right: 12px; border-right: 1px solid rgba(255,236,200,.14);
+      font: 400 22px/1 var(--serif); background: var(--laiton); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    #liste td:nth-child(6), #liste td:nth-child(8) { font: 600 12.5px system-ui, sans-serif; color: var(--ink); }
+    #liste td:nth-child(6)::after { content: " bt"; font-weight: 400; color: var(--muted); }
+    #liste td:nth-child(6), #liste td:nth-child(8), #liste td:nth-child(9) { white-space: nowrap; }
+    #liste td.hide-sm { display: none; }   /* région, achat, note, fenêtre : sur la fiche */
+    #liste td:first-child .dot { display: none; }
+    #liste td:first-child .link b { font: 400 21px/1.12 var(--serif); }
+    #liste td:first-child .muted { font: 500 10.5px system-ui, sans-serif !important; letter-spacing: .12em; text-transform: uppercase; color: var(--or); margin-top: 3px; }
+    #liste td:last-child { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 2px; border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
+    #liste td:last-child button { min-height: 40px; flex: 1; border: 0; background: none; color: var(--muted); padding: 0 4px; }
+    #liste td:last-child button[data-boire] { color: var(--or); font-weight: 600; }
+    #liste td:last-child button:disabled { opacity: .25; }
+    /* Accords en cartes */
+    #reco tr { position: relative; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "vin sc" "emp sc" "why why" "act act"; gap: 6px 12px; padding: 14px 14px 10px 18px; border-radius: 18px; margin-bottom: 11px; }
+    #reco tr::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; border-radius: 0 2px 2px 0; background: var(--vc, var(--autre)); box-shadow: 0 0 12px var(--vc, transparent); }
+    #reco tr:first-child { border-color: rgba(233,207,142,.55) !important; box-shadow: 0 0 0 1px rgba(233,207,142,.2), 0 14px 40px rgba(0,0,0,.4), 0 0 40px rgba(233,207,142,.1) !important; }
+    #reco td:nth-child(1) { grid-area: sc; font: 400 30px var(--serif); align-self: center; background: var(--laiton); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    #reco td:nth-child(2) { grid-area: vin; } #reco td:nth-child(3) { grid-area: why; font-size: 13px; } #reco td:nth-child(4) { grid-area: emp; } #reco td:nth-child(5) { grid-area: act; display: flex; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+    #reco td:nth-child(2) .dot { display: none; }
+    #reco td:nth-child(5) button { flex: 1; min-height: 40px; }
+    #platQ { font: italic 400 24px var(--serif); background: none; border: 0; border-bottom: 1px solid var(--or2); border-radius: 0; padding: 8px 2px; max-width: none !important; }
+    .f-visuel::after { left: -120px; right: -120px; }
+    .f-titre h2 { font-size: 30px; }
+  }
 </style>
 <script src="catalogue.js"></script>
 <script src="vins.js"></script>
@@ -372,6 +545,7 @@ addEventListener('error', function (e) { var t = e.target;
 <main>
   <!-- TABLEAU DE BORD -->
   <section id="v-dash" class="on">
+    <div id="accueil"></div>
     <div class="grid" id="kpis"></div>
     <div class="card" style="margin-top:14px">
       <div class="row" style="justify-content:space-between">
@@ -654,9 +828,12 @@ const STYLES = {
   tubes:    { nom: 'Tubes / boisseaux', desc: 'Alvéoles rondes (terre cuite, PVC)', col: 8, niv: 8, pasL: .115, pasH: .115, D: .35, defaut: { type: 'alveoles', cap: 1, prof: 1, nb: 1 } },
   pierre:   { nom: 'Niches maçonnées', desc: 'Pierre ou brique, bouteilles en vrac', col: 4, niv: 3, pasL: .55, pasH: .45, D: .5, defaut: { type: 'casier', cap: 30, prof: 1, nb: 1 } },
   etagere:  { nom: 'Étagère à caisses', desc: 'Plateaux pour caisses et cartons', col: 3, niv: 4, pasL: .75, pasH: .42, D: .5, defaut: { type: 'caisse', cap: 6, prof: 1, nb: 4 } },
-  frigo:    { nom: 'Cave frigo', desc: 'Armoire à vin réfrigérée, à clayettes', col: 7, niv: 8, pasL: .085, pasH: .1, D: .5, defaut: { type: 'alveoles', cap: 1, prof: 1, nb: 1 } }
+  frigo:    { nom: 'Cave frigo', desc: 'Armoire à vin réfrigérée, à clayettes', col: 7, niv: 8, pasL: .085, pasH: .1, D: .5, defaut: { type: 'alveoles', cap: 1, prof: 1, nb: 1 } },
+  // objets posés librement (Félix, 20/12/2026) : une pile de caisses (niveaux = caisses empilées) et un tonneau de décor, sans bouteilles
+  caisse:   { nom: 'Caisse posée', desc: 'Caisse de 6 ou 12, empilable, au sol ou sous un rayonnage', col: 1, niv: 1, pasL: .27, pasH: .18, D: .34, libre: true, prefixe: 'C', defaut: { type: 'caisse', cap: 6, prof: 1, nb: 1 } },
+  tonneau:  { nom: 'Tonneau (décor)', desc: 'Petit tonneau sur son chantier, sans bouteilles', col: 1, niv: 1, pasL: .55, pasH: .5, D: .45, libre: true, deco: true, prefixe: 'T', defaut: { type: 'casier', cap: 1, prof: 1, nb: 1 } }
 };
-const hauteurDefaut = r => +Math.min(2.6, Math.max(.4, r.niveaux * (STYLES[r.style] || STYLES.bois).pasH + .14)).toFixed(2);
+const hauteurDefaut = r => { const st = STYLES[r.style] || STYLES.bois; return +(st.libre ? r.niveaux * st.pasH : Math.min(2.6, Math.max(.4, r.niveaux * st.pasH + .14))).toFixed(2); };
 
 /* ---------- GARDE (années après le millésime : [début, fin]) ----------
    Recherche dans l'ordre : saisie du vin → appellation → région → couleur. Complétez librement. */
@@ -860,7 +1037,8 @@ function libres(r, face, col, niv, occ) {
   for (let i = 0; i < n; i++) if (!pris.has(i)) l.push(i);   // l'avant d'abord (positions basses)
   return l;
 }
-function* casesDe(r) { for (const face of facesDe(r)) for (let col = 1; col <= r.colonnes; col++) for (let niv = 1; niv <= r.niveaux; niv++) yield { face, col, niv }; }
+function* casesDe(r) { if (r.style === 'tonneau') return;   // tonneau de décor : aucune case
+  for (const face of facesDe(r)) for (let col = 1; col <= r.colonnes; col++) for (let niv = 1; niv <= r.niveaux; niv++) yield { face, col, niv }; }
 function capaRay(r) { let n = 0; for (const c of casesDe(r)) n += capa(cfgCase(r, c.face, c.col, c.niv)); return n; }
 const occRay = r => etat.vins.reduce((s, v) => s + v.positions.filter(p => p.ray === r.id).length, 0);
 const nonRangees = v => Math.max(0, v.quantite - v.positions.length);
@@ -915,7 +1093,17 @@ function phase(v) {
   return y >= g.de + (g.a - g.de) / 2 ? 'apogee' : 'pret';
 }
 const fenetre = v => { const g = garde(v); return g ? `${g.de} → ${g.ouvert ? '?' : g.a}` : '—'; };
-const valeurU = v => v.valeur ?? v.prixAchat ?? 0;
+const valeurU = v => v.valeur ?? prixEstime(v)?.valeur ?? v.prixAchat ?? 0;
+/* Valeur d'un vin (Félix, 20/12/2026 : « Valeur saisie / valeur estimée ») : la saisie d'abord, puis le relevé mensuel des prix
+   (window.PRIX, rempli par supports.js, qui appelle majPrix), puis le prix d'achat. Partout, on dit d'où vient la valeur. */
+function prixEstime(v) { const p = (window.PRIX || {})[v.id]; return p && +p.valeur > 0 ? p : null; }
+const origineValeur = v => v.valeur != null ? 'saisie' : prixEstime(v) ? 'estimee' : v.prixAchat != null ? 'achat' : null;
+const FIABILITE = { haute: 'fiabilité haute', moyenne: 'fiabilité moyenne', basse: 'fiabilité basse' };
+function ligneEstimation(p) {   // « 38,50 € · source · date · fiabilité » ; une revalorisation Insee n'est pas un prix de marché
+  const insee = /^prix d'achat × indice/i.test(p.methode || ''), src = insee ? 'revalorisation Insee' : p.source || 'relevé';
+  return [(+p.valeur).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }), p.lien ? `<a href="${esc(p.lien)}" target="_blank" rel="noopener">${esc(src)}</a>` : esc(src), p.date ? esc(fmtDate(p.date)) : '', esc(FIABILITE[p.fiabilite] || '')].filter(Boolean).join(' · ');
+}
+window.majPrix = () => { const d = $('#dlgFiche'); if (ficheId && d.open) { const y = d.scrollTop; voirFiche(ficheId); d.scrollTop = y; } rendre(); };
 const tagPhase = p => `<span class="tag ph-${p}">${PHASES[p]}</span>`;
 const dot = c => `<span class="dot" style="background:var(--${c || 'autre'})"></span>`;
 const degustations = v => etat.mouvements.filter(m => m.vin === v.id && m.type === 'sortie' && (m.note != null || m.commentaire || m.occasion || m.plat));
@@ -947,9 +1135,12 @@ function rDash() {
   const achat = st.reduce((s, v) => s + v.quantite * (v.prixAchat || 0), 0);
   const nr = st.reduce((s, v) => s + nonRangees(v), 0);
   const capTot = etat.rayonnages.reduce((s, r) => s + capaRay(r), 0), occTot = nb - nr;
-  const pv = val - achat;
+  const pv = val - achat, part = o => st.filter(v => origineValeur(v) === o).reduce((s, v) => s + v.quantite * valeurU(v), 0);
+  const detailVal = [['saisie', part('saisie')], ['estimée', part('estimee')], ['prix d\'achat', part('achat')]].filter(x => x[1]).map(([l, x]) => `${l} ${eur(x)}`).join(' · ');
+  if (typeof TEXTURES !== 'undefined') ['pierre', 'chene'].forEach(k => TEXTURES[k + '_diff'] && document.body.style.setProperty('--' + k, `url(${TEXTURES[k + '_diff']})`));
+  $('#accueil').innerHTML = `<small>Ce soir dans la cave</small><b>${nb} <em>bouteille${nb > 1 ? 's' : ''}</em></b><button onclick="aller('cave')">Descendre à la cave →</button>`;
   $('#kpis').innerHTML = [
-    ['Bouteilles', nb], ['Références', st.length], ['Valeur estimée', eur(val)],
+    ['Références', st.length], ['Valeur', eur(val), detailVal ? 'dont ' + detailVal : ''],
     ['Coût d\'achat', eur(achat)], ['Plus-value', (pv >= 0 ? '+' : '') + eur(pv)],
     ['Remplissage de la cave', capTot ? Math.round(occTot / capTot * 100) + ' %' : '—', capTot ? `${occTot} / ${capTot} places` : ''],
     ['À ranger', nr, nr ? '<button class="link" onclick="$(\'#fNonRange\').checked=true;aller(\'vins\')">voir la liste</button>' : '']
@@ -958,7 +1149,8 @@ function rDash() {
 
   const prio = st.filter(v => ['declin', 'apogee'].includes(phase(v)))
     .sort((a, b) => garde(a).a - garde(b).a).slice(0, 8);
-  $('#aboire').innerHTML = prio.length ? table(prio, ['nom', 'millesime', 'phase', 'fenetre', 'quantite', 'emplacement']) :
+  $('#aboire').innerHTML = prio.length ? `<div class="etagere"><div class="rangee">${prio.map(v => `<button type="button" data-fiche="${v.id}" title="Voir la fiche">${bouteilleSvg(v)}`
+      + `<b>${esc(nomCourt(v))}</b><small>${esc(v.appellation || v.region || '')}</small>${tagPhase(phase(v))}</button>`).join('')}</div></div>` :
     '<div class="card empty">Rien d\'urgent : aucune bouteille à l\'apogée ou sur le déclin.</div>';
 
   const barres = (obj, lib, couleur) => {
@@ -1081,14 +1273,14 @@ const COLS = {
   quantite: ['Qté', v => v.quantite, v => v.quantite, 'n'],
   note: ['Note', v => { const n = noteMoy(v); return n == null ? '—' : (Math.round(n * 10) / 10).toLocaleString('fr-FR') + '/20'; }, v => noteMoy(v) ?? -1, 'n'],
   prixAchat: ['Achat', v => v.prixAchat != null ? eur(v.prixAchat) : '—', v => v.prixAchat || 0, 'n'],
-  valeur: ['Valeur', v => eur(valeurU(v)), v => valeurU(v), 'n'],
+  valeur: ['Valeur', v => eur(valeurU(v)) + (origineValeur(v) === 'estimee' ? ' <small class="muted">estimée</small>' : ''), v => valeurU(v), 'n'],
   emplacement: ['Emplacement', emplacementCourt, v => v.positions.length ? adresse(v.positions.slice().sort(cmpRoute)[0], false) : 'zzz']
 };
 const MASQUE_SM = ['region', 'prixAchat', 'note', 'fenetre'];
 function table(vins, cols, actions) {
   const cls = c => `${COLS[c][3] === 'n' ? 'n' : ''} ${MASQUE_SM.includes(c) ? 'hide-sm' : ''}`;
   return `<table><thead><tr>${cols.map(c => `<th data-c="${c}" class="${cls(c)}">${COLS[c][0]}${tri.col === c ? (tri.asc ? ' ▲' : ' ▼') : ''}</th>`).join('')}${actions ? '<th></th>' : ''}</tr></thead>
-  <tbody>${vins.map(v => `<tr>${cols.map(c => `<td class="${cls(c)}">${COLS[c][1](v)}</td>`).join('')}
+  <tbody>${vins.map(v => `<tr style="--vc:var(--${v.couleur || 'autre'})">${cols.map(c => `<td class="${cls(c)}">${COLS[c][1](v)}</td>`).join('')}
     ${actions ? `<td style="white-space:nowrap"><button class="small" data-boire="${v.id}" ${v.quantite ? '' : 'disabled'} title="Ouvrir une bouteille">Boire</button>
       <button class="small" data-pick="${v.id}" ${v.quantite ? '' : 'disabled'} title="Ajouter à la liste de prélèvement">🧺</button>
       <button class="small" data-ranger="${v.id}" ${nonRangees(v) ? '' : 'disabled'} title="Ranger dans la cave">📍</button>
@@ -1146,13 +1338,36 @@ $('#dlgBoire').addEventListener('close', () => {
 
 /* ---------- fiche du vin (lecture) ---------- */
 let ficheId = null, retourFiche = null;
+// Bouteille dessinée (piste B3) : verre teinté, reflets, capsule, étiquette ombrée en cylindre, millésime sur l'étiquette.
+// Forme bordelaise pour les rouges, bourguignonne pour les autres. Taille réglée en CSS (viewBox 60 × 210).
+let nBouteille = 0;
 function bouteilleSvg(v) {
-  return `<svg viewBox="0 0 40 120" width="60" height="150" aria-hidden="true">
-    <path d="M16.5 3h7v27c0 6 10.5 9 10.5 22v62a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V52c0-13 10.5-16 10.5-22z" fill="var(--${v.couleur || 'autre'})" stroke="rgba(255,255,255,.4)" stroke-width="1"/>
-    <rect x="16.5" y="3" width="7" height="9" fill="rgba(0,0,0,.35)"/>
-    <rect x="8" y="64" width="24" height="30" rx="2" fill="#f6efe6"/>
-    <text x="20" y="83" text-anchor="middle" font-size="8" font-family="Georgia,serif" fill="#3a2329">${v.millesime || 'NM'}</text>
-    <path d="M11 54c0-6 3-9 5-11" stroke="rgba(255,255,255,.45)" stroke-width="2" fill="none" stroke-linecap="round"/></svg>`;
+  const i = ++nBouteille, c = v.couleur || 'autre', bord = c === 'rouge';
+  const T = { rouge: ['#3a0d16', '#4a0f1c', '#8a2a3e', '#2a0710'], blanc: ['#8f7a2c', '#8c6a28', '#e6cf8f', '#6b4f18'], rose: ['#c9707f', '#b8a06a', '#efe0b0', '#8a7040'],
+    effervescent: ['#2f3d18', '#9c7a2c', '#f0dc9c', '#6b5218'], liquoreux: ['#7a4a0c', '#2a1a10', '#6a4a2a', '#140c06'], autre: ['#2e2a26', '#3a3330', '#6a625c', '#1a1714'] }[c] || ['#2e2a26', '#3a3330', '#6a625c', '#1a1714'];
+  const [verre, c0, c1, c2] = T;
+  const forme = bord ? 'M24 4h12v56c0 12 17 15 17 31v101q0 4-4 4H11q-4 0-4-4V91c0-16 17-19 17-31z'
+                     : 'M24.5 4h11v44c0 28 17.5 34 17.5 58v86q0 4-4 4H11q-4 0-4-4v-86c0-24 17.5-30 17.5-58z';
+  const yE = bord ? 112 : 124, hE = bord ? 54 : 46, cap = c === 'effervescent' ? 62 : bord ? 44 : 40;
+  const sombre = k => '#' + verre.slice(1).match(/../g).map(h => Math.round(parseInt(h, 16) * k).toString(16).padStart(2, '0')).join('');
+  return `<svg viewBox="0 0 60 210" aria-hidden="true"><defs>
+    <linearGradient id="bv${i}" x1="0" x2="1"><stop offset="0" stop-color="${sombre(.35)}"/><stop offset=".3" stop-color="${verre}"/><stop offset=".55" stop-color="${sombre(.8)}"/><stop offset="1" stop-color="${sombre(.25)}"/></linearGradient>
+    <linearGradient id="bc${i}" x1="0" x2="1"><stop offset="0" stop-color="${c2}"/><stop offset=".35" stop-color="${c1}"/><stop offset=".6" stop-color="${c0}"/><stop offset="1" stop-color="${c2}"/></linearGradient>
+    <linearGradient id="be${i}" x1="0" x2="1"><stop offset="0" stop-opacity=".35"/><stop offset=".25" stop-opacity="0"/><stop offset=".7" stop-opacity="0"/><stop offset="1" stop-opacity=".45"/></linearGradient>
+    <linearGradient id="br${i}" y1="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".2" stop-color="#fff" stop-opacity=".45"/><stop offset=".85" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <clipPath id="bk${i}"><path d="${forme}"/></clipPath></defs>
+    <ellipse cx="30" cy="204" rx="24" ry="3.5" opacity=".45"/>
+    <path d="${forme}" fill="url(#bv${i})"/>
+    <g clip-path="url(#bk${i})">
+      <rect width="60" height="${cap}" fill="url(#bc${i})"/><rect y="${cap}" width="60" height="1.2" opacity=".35"/><rect y="8" width="60" height=".8" fill="#fff" opacity=".18"/>
+      <rect x="7" y="${yE}" width="46" height="${hE}" fill="#efe5cf"/>
+      <rect x="10" y="${yE + 3}" width="40" height="${hE - 6}" fill="none" stroke="#a8864a" stroke-width=".6"/>
+      <path d="M17 ${yE + 11}h26" stroke="#6b1530" stroke-width="1.4"/><path d="M21 ${yE + 16}h18" stroke="#5a4630" stroke-width=".6"/>
+      <text x="30" y="${yE + hE - 9}" text-anchor="middle" font-size="10" font-family="Didot,'Bodoni 72',Georgia,serif" fill="#3a2329">${v.millesime || 'NM'}</text>
+      <rect x="7" y="${yE}" width="46" height="${hE}" fill="url(#be${i})"/><rect x="7" width="60" height="210" fill="url(#be${i})" opacity=".5"/>
+      <rect x="15" y="${bord ? 70 : 80}" width="3.2" height="${bord ? 122 : 112}" rx="1.6" fill="url(#br${i})"/>
+      <rect x="27.5" y="10" width="1.6" height="${bord ? 50 : 40}" rx=".8" fill="#fff" opacity=".2"/>
+    </g></svg>`;
 }
 function blocProfil(v) {
   const prof = [v.degre ? String(v.degre).replace('.', ',') + ' %' : '', v.corps ? 'corps ' + CORPS[v.corps] : '', v.acidite ? 'acidité ' + ACIDITE[v.acidite] : ''].filter(Boolean).join(' · ');
@@ -1204,10 +1419,12 @@ function voirFiche(id) {
   <div class="f-corps">
     <div class="f-chiffres">
       <div><b>${v.quantite}</b><span>bouteille${v.quantite > 1 ? 's' : ''} en cave${nonRangees(v) ? ` · ${nonRangees(v)} à ranger` : ''}</span></div>
-      <div><b>${eur(valeurU(v))}</b><span>valeur unitaire · ${eur(valeurU(v) * v.quantite)} au total</span></div>
+      <div><b>${eur(valeurU(v))}</b><span>${{ saisie: 'valeur saisie', estimee: 'valeur estimée', achat: 'prix d\'achat (pas d\'estimation)' }[origineValeur(v)] || 'valeur unitaire'} · ${eur(valeurU(v) * v.quantite)} au total</span></div>
       <div><b style="color:${pv == null ? 'inherit' : pv >= 0 ? '#2f6b2f' : '#8e1b1b'}">${pv == null ? '—' : (pv >= 0 ? '+' : '') + eur(pv)}</b><span>plus-value par bouteille</span></div>
       <div><b>${nm == null ? '—' : (Math.round(nm * 10) / 10).toLocaleString('fr-FR') + '<small style="font-size:13px;font-weight:400">/20</small>'}</b><span>${deg.length ? deg.length + ' dégustation' + (deg.length > 1 ? 's' : '') : 'pas encore goûté'}</span></div>
     </div>
+    ${(() => { const p = prixEstime(v);   // relevé mensuel des prix ; grisé quand une valeur saisie passe devant
+      return p ? `<p class="f-estim${v.valeur != null ? ' muted' : ''}">Valeur estimée${v.valeur != null ? ' (non retenue, valeur saisie)' : ''} : ${ligneEstimation(p)}</p>` : '<p class="f-estim muted">Aucun relevé de prix pour ce vin.</p>'; })()}
     <div class="f-bloc"><h3>Fenêtre de dégustation</h3>${friseGarde(v)}</div>
     ${blocProfil(v)}
     <div class="f-2col">
@@ -1562,7 +1779,7 @@ $('#btnFrigo').onclick = () => {   // une cave frigo = une pièce à part (type 
   salleSel = s.id; raySel = r.id; rayOuvert = null; compSel = null; sauver(); rCave();
 };
 $('#btnRay').onclick = () => ouvrirNouveauRay();
-function prochainCode() { let i = etat.rayonnages.length + 1; while (etat.rayonnages.some(r => r.code === 'R' + i || r.codeB === 'R' + i)) i++; return 'R' + i; }
+function prochainCode(p = 'R') { let i = p === 'R' ? etat.rayonnages.length + 1 : 1; while (etat.rayonnages.some(r => r.code === p + i || r.codeB === p + i)) i++; return p + i; }
 $('#caveQ').addEventListener('input', () => rCave());
 $('#btnEtiqTout').onclick = () => etiquettes(etat.rayonnages.filter(r => r.salle === salleSel));
 
@@ -1731,23 +1948,26 @@ function signalerPerte() { const n = nettoyerPositions(); if (n) alert(`${n} bou
 function panneauRayon(el) {
   const r = rayById(raySel), fr = r.style === 'frigo';   // cave frigo : clayettes × bouteilles par clayette, rien d'autre à régler
   const sf = etat.salles.find(x => x.id === r.salle), seul = sf?.type === 'frigo';   // frigo à part (cuisine, garage) : ni pièce, ni placement
-  el.innerHTML =`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Rayonnage ${esc(r.code)}</h3><button class="small primary" id="ouvrirRay">Voir de face</button></div>
-    <p class="hint">${occRay(r)}/${capaRay(r)} bouteilles · ${r.colonnes * r.niveaux * r.faces} cases</p>
+  const ca = r.style === 'caisse', deco = r.style === 'tonneau', libre = ca || deco;   // caisse posée (pile) / tonneau de décor
+  el.innerHTML =`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${deco ? 'Tonneau' : ca ? 'Caisse' : 'Rayonnage'} ${esc(r.code)}</h3>${deco ? '' : '<button class="small primary" id="ouvrirRay">Voir de face</button>'}</div>
+    <p class="hint">${deco ? 'Décor : il se place sur le plan, sans bouteilles.' : `${occRay(r)}/${capaRay(r)} bouteilles · ${ca ? r.niveaux + ' caisse' + (r.niveaux > 1 ? 's empilées' : '') : r.colonnes * r.niveaux * r.faces + ' cases'}`}</p>
     <div class="fgrid etroit">
       <label>${r.faces > 1 && !fr ? 'Code côté 1' : 'Code'}<input data-r="code" value="${esc(r.code)}"></label>
       ${r.faces > 1 && !fr ? `<label>Code côté 2<input data-r="codeB" value="${esc(r.codeB || '')}" placeholder="${esc(r.code)}/2"></label>` : ''}
-      ${fr ? '' : `<label>Faces<select data-r="faces"><option value="1" ${r.faces === 1 ? 'selected' : ''}>1 (contre un mur)</option><option value="2" ${r.faces === 2 ? 'selected' : ''}>2 (dos à dos)</option></select></label>`}
-      <label>${fr ? 'Bouteilles par clayette' : 'Cases en largeur'}<input data-r="colonnes" type="number" min="1" max="60" value="${r.colonnes}"></label>
-      <label>${fr ? 'Clayettes' : 'Cases en hauteur'}<input data-r="niveaux" type="number" min="1" max="40" value="${r.niveaux}"></label>
+      ${fr || libre ? '' : `<label>Faces<select data-r="faces"><option value="1" ${r.faces === 1 ? 'selected' : ''}>1 (contre un mur)</option><option value="2" ${r.faces === 2 ? 'selected' : ''}>2 (dos à dos)</option></select></label>`}
+      ${libre ? '' : `<label>${fr ? 'Bouteilles par clayette' : 'Cases en largeur'}<input data-r="colonnes" type="number" min="1" max="60" value="${r.colonnes}"></label>`}
+      ${deco ? '' : `<label>${fr ? 'Clayettes' : ca ? 'Caisses empilées' : 'Cases en hauteur'}<input data-r="niveaux" type="number" min="1" max="${ca ? 12 : 40}" value="${r.niveaux}"></label>`}
       <label>Longueur (m)<input data-r="largeur" type="number" min="0.2" step="0.05" value="${r.largeur}"></label>
       <label>Profondeur (m)<input data-r="profondeur" type="number" min="0.1" step="0.05" value="${r.profondeur}"></label>
       <label>Hauteur (m)<input data-r="hauteur" type="number" min="0.2" step="0.05" value="${r.hauteur}"></label>
       <label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>
       ${seul ? '' : `<label class="wide">Pièce<select data-r="salle">${etat.salles.filter(s => s.type !== 'frigo').map(s => `<option value="${s.id}" ${s.id === r.salle ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>`}
     </div>
-    ${fr ? '<div id="defCase" hidden></div>' : `<h3>Dans chaque case</h3><div class="fgrid etroit" id="defCase">${champsCase(r.defaut, 'd')}</div>`}
-    <p class="hint" ${fr ? 'hidden' : ''}>${Object.keys(r.cases).length ? Object.keys(r.cases).length + ' case(s) réglée(s) différemment (à modifier depuis la vue du rayonnage).' : 'Pour une case différente, ouvrez le rayonnage et cliquez dessus.'}</p>
-    <div class="row">${seul ? '' : '<button class="small" id="rotRay">↻ Tourner</button><button class="small" id="dupRay">⧉ Dupliquer</button>'}<button class="small" id="etqRay">🏷 Étiquettes</button><button class="small" id="supRay">${seul ? 'Supprimer cette cave frigo' : 'Supprimer'}</button></div>`;
+    ${fr || deco ? '<div id="defCase" hidden></div>'
+      : ca ? `<div class="fgrid etroit" id="defCase"><label>Bouteilles par caisse<select data-d="cap">${[6, 12].map(n => `<option ${(r.defaut.cap || 6) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`
+      : `<h3>Dans chaque case</h3><div class="fgrid etroit" id="defCase">${champsCase(r.defaut, 'd')}</div>`}
+    <p class="hint" ${fr || libre ? 'hidden' : ''}>${Object.keys(r.cases).length ? Object.keys(r.cases).length + ' case(s) réglée(s) différemment (à modifier depuis la vue du rayonnage).' : 'Pour une case différente, ouvrez le rayonnage et cliquez dessus.'}</p>
+    <div class="row">${seul ? '' : '<button class="small" id="rotRay">↻ Tourner</button><button class="small" id="dupRay">⧉ Dupliquer</button>'}${deco ? '' : '<button class="small" id="etqRay">🏷 Étiquettes</button>'}<button class="small" id="supRay">${seul ? 'Supprimer cette cave frigo' : 'Supprimer'}</button></div>`;
   if (seul) {   // le nom de la cave frigo se règle ici, à la place du code
     el.querySelector('.fgrid').insertAdjacentHTML('afterbegin', `<label class="wide">Nom de la cave frigo<input id="nomFrigo" value="${esc(sf.nom)}"></label>`);
     $('#nomFrigo').onchange = e => { sf.nom = e.target.value.trim() || sf.nom; sauver(); rCave(); };
@@ -1758,19 +1978,21 @@ function panneauRayon(el) {
     if (k === 'code') { const v = i.value.trim().toUpperCase(); if (v && !pris(v)) r.code = v; else alert('Code vide ou déjà utilisé.'); }
     else if (k === 'codeB') { const v = i.value.trim().toUpperCase(); if (!v || v === r.codeB) r.codeB = v; else if (!pris(v)) r.codeB = v; else alert('Code déjà utilisé.'); }
     else if (k === 'salle') r.salle = i.value;
-    else if (k === 'style') { r.style = i.value; if (r.style === 'frigo') { r.faces = 1; r.defaut = { ...STYLES.frigo.defaut }; } }
+    else if (k === 'style') { r.style = i.value; if (r.style === 'frigo' || STYLES[r.style].libre) { r.faces = 1; r.defaut = { ...STYLES[r.style].defaut }; }
+      if (STYLES[r.style].libre) { r.colonnes = 1; if (STYLES[r.style].deco) r.niveaux = 1; r.largeur = STYLES[r.style].pasL; r.profondeur = STYLES[r.style].D; r.hauteur = hauteurDefaut(r); } }
     else if (k === 'largeur' || k === 'profondeur' || k === 'hauteur') r[k] = Math.max(.1, num(i.value) || r[k]);
     else r[k] = Math.max(1, parseInt(i.value) || r[k]);
     if (fr && k === 'colonnes') r.largeur = +(r.colonnes * STYLES.frigo.pasL).toFixed(2);   // le frigo s'élargit / grandit avec ses bouteilles et ses clayettes
-    if (fr && k === 'niveaux') r.hauteur = hauteurDefaut(r);
+    if ((fr || ca) && k === 'niveaux') r.hauteur = hauteurDefaut(r);   // la pile monte avec ses caisses
     if (k === 'salle') salleSel = r.salle;
     signalerPerte(); sauver(); rCave();
   });
-  $('#defCase').onchange = () => { r.defaut = lireCase($('#defCase'), 'd', r.defaut); signalerPerte(); sauver(); rCave(); };
-  $('#ouvrirRay').onclick = () => { rayOuvert = r.id; faceSel = 'A'; compSel = null; rCave(); };
+  $('#defCase').onchange = () => { r.defaut = lireCase($('#defCase'), 'd', r.defaut); if (ca) r.largeur = r.defaut.cap > 6 ? .5 : .27;   // caisse de 12 : plus large
+    signalerPerte(); sauver(); rCave(); };
+  if (!deco) $('#ouvrirRay').onclick = () => { rayOuvert = r.id; faceSel = 'A'; compSel = null; rCave(); };
   if (!seul) $('#rotRay').onclick = () => { r.rot = (r.rot + 90) % 360; const s = etat.salles.find(x => x.id === r.salle), [w, h] = dimsSol(r); r.x = Math.min(r.x, Math.max(0, s.largeur - w)); r.y = Math.min(r.y, Math.max(0, s.profondeur - h)); sauver(); rCave(); };
-  if (!seul) $('#dupRay').onclick = () => { const c = nouveauRayonnage(etat, { ...JSON.parse(JSON.stringify(r)), id: uid(), code: prochainCode(), x: r.x + .2, y: r.y + .2 }); raySel = c.id; sauver(); rCave(); };
-  $('#etqRay').onclick = () => etiquettes([r]);
+  if (!seul) $('#dupRay').onclick = () => { const c = nouveauRayonnage(etat, { ...JSON.parse(JSON.stringify(r)), id: uid(), code: prochainCode(STYLES[r.style]?.prefixe), codeB: '', x: r.x + .2, y: r.y + .2 }); raySel = c.id; sauver(); rCave(); };
+  if (!deco) $('#etqRay').onclick = () => etiquettes([r]);
   $('#supRay').onclick = () => {
     const n = occRay(r);
     if (!confirm(`Supprimer ${seul ? `la cave frigo « ${sf.nom} »` : `le rayonnage ${r.code}`} ?${n ? ` Ses ${n} bouteilles restent dans « Mes vins », à ranger.` : ''}`)) return;
@@ -1795,11 +2017,11 @@ function resumeConsult(el, occ) {   // ma cave : état de la pièce ou du rayonn
       <span class="barre"><i style="width:${Math.round(t * 100)}%"></i></span><span style="font-size:12px;min-width:70px;text-align:right">${n}/${cap}</span></div>`; };
   if (r) {
     const vins = {}; etat.vins.forEach(v => v.positions.forEach(p => { if (p.ray === r.id) vins[v.id] = (vins[v.id] || 0) + 1; }));
-    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">Rayonnage ${esc(r.code)}</h3><button class="small primary" data-ouvrir="${r.id}">Ouvrir</button></div>
-      <p class="hint">${occRay(r)}/${capaRay(r)} bouteilles · ${r.colonnes} colonnes × ${r.niveaux} niveaux${r.faces > 1 ? ' · dos à dos' : ''}</p>
-      ${Object.entries(vins).sort((a, b) => b[1] - a[1]).map(([id, n]) => { const v = vinById(id); return `<p style="margin:4px 0">${dot(v.couleur)}${lienVin(v)} ×${n}</p>`; }).join('') || '<p class="muted">Rayonnage vide.</p>'}`;
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">${r.style === 'caisse' ? 'Caisse' : r.style === 'tonneau' ? 'Tonneau' : 'Rayonnage'} ${esc(r.code)}</h3>${r.style === 'tonneau' ? '' : `<button class="small primary" data-ouvrir="${r.id}">Ouvrir</button>`}</div>
+      <p class="hint">${r.style === 'tonneau' ? 'Décor.' : `${occRay(r)}/${capaRay(r)} bouteilles · ${r.style === 'caisse' ? r.niveaux + ' caisse(s)' : `${r.colonnes} colonnes × ${r.niveaux} niveaux`}${r.faces > 1 ? ' · dos à dos' : ''}`}</p>
+      ${Object.entries(vins).sort((a, b) => b[1] - a[1]).map(([id, n]) => { const v = vinById(id); return `<p style="margin:4px 0">${dot(v.couleur)}${lienVin(v)} ×${n}</p>`; }).join('') || (r.style === 'tonneau' ? '' : '<p class="muted">Vide.</p>')}`;
   } else {
-    const rs = etat.rayonnages.filter(x => x.salle === s.id), n = rs.reduce((a, x) => a + occRay(x), 0), cap = rs.reduce((a, x) => a + capaRay(x), 0);
+    const rs = etat.rayonnages.filter(x => x.salle === s.id && x.style !== 'tonneau'), n = rs.reduce((a, x) => a + occRay(x), 0), cap = rs.reduce((a, x) => a + capaRay(x), 0);
     el.innerHTML = `<h3>${esc(s.nom)}</h3><p class="hint">${n} bouteilles rangées · ${cap - n} places libres · ${rs.length} rayonnage(s)</p>
       ${rs.sort((a, b) => a.code.localeCompare(b.code, 'fr', { numeric: true })).map(ligne).join('') || '<p class="muted">Aucun rayonnage : créez-les avec la roue crantée, en haut à droite (Construction de la cave).</p>'}
       <p class="hint" style="margin-top:10px">Cliquez un rayonnage pour l'ouvrir, puis une case pour voir ses bouteilles.</p>`;
@@ -2009,12 +2231,12 @@ function init3D() {
       <span style="flex:1"></span><button data-v3="amb" class="cfg-only">🎨 Ambiance</button><label class="v3-anim consult-only">Animation <select id="v3anim"><option value="pivoter">Sortir et présenter l'étiquette</option><option value="glisser">Glisser hors du casier</option><option value="aucune">Aucune</option></select></label></div>
     <div class="v3-aide">Glisser : tourner · Clic droit ou Maj + glisser : se déplacer · Molette : zoom · Clic : rayonnage, case ou bouteille</div>
     <div class="v3-bulle" id="v3bulle" hidden></div><div class="v3-amb" id="v3amb" hidden></div>`;
-  const ren = new T.WebGLRenderer({ antialias: true });
+  const ren = new T.WebGLRenderer({ antialias: true, alpha: true });   // fond transparent : autour de la pièce, on voit le fond CSS de .v3
   ren.setPixelRatio(Math.min(devicePixelRatio, 2));
   ren.outputEncoding = T.sRGBEncoding; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = .95;
   ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
   el.prepend(ren.domElement);
-  const scene = new T.Scene(); scene.background = new T.Color(0x0e0a09); scene.fog = new T.Fog(0x0e0a09, 20, 50);
+  const scene = new T.Scene(); scene.fog = new T.Fog(0x1e1513, 20, 50);
   const cam = new T.PerspectiveCamera(45, 1, .03, 120);
   G3.ren = ren;
   const pm = new T.PMREMGenerator(ren); scene.environment = pm.fromScene(sceneStudio(), .04).texture; pm.dispose();
@@ -2086,7 +2308,8 @@ function redim3D() {
 
 /* ---------- géométrie d'un rayonnage ---------- */
 function geoRay(r) {
-  const st = STYLES[r.style] ? r.style : 'bois', base = st === 'encoches' ? .05 : st === 'metal' ? .04 : st === 'frigo' ? .12 : .08, top = st === 'encoches' || st === 'metal' ? .02 : st === 'frigo' ? .07 : .04;
+  const st = STYLES[r.style] ? r.style : 'bois', libre = STYLES[st].libre;
+  const base = libre ? 0 : st === 'encoches' ? .05 : st === 'metal' ? .04 : st === 'frigo' ? .12 : .08, top = libre ? 0 : st === 'encoches' || st === 'metal' ? .02 : st === 'frigo' ? .07 : .04;
   const L = r.largeur, D = r.profondeur, H = Math.max(r.hauteur || 1, base + top + .1), cw = L / r.colonnes, ch = (H - base - top) / r.niveaux;
   return { st, base, top, L, D, H, cw, ch, dF: r.faces > 1 ? D / 2 : D,
     n: f => f === 'B' ? -1 : 1, fz: f => (f === 'B' ? -1 : 1) * D / 2,
@@ -2117,7 +2340,7 @@ function traverseEncochee(r, g) {   // planche dont le bord haut est découpé d
   sh.lineTo(-L / 2, h); sh.closePath();
   return new T.ExtrudeGeometry(sh, { depth: TRAV.ep, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -TRAV.ep / 2);
 }
-function fondCase(g, niv) { const y = g.yb(niv); return g.st === 'bois' ? y + .009 : g.st === 'pierre' ? y + .025 : g.st === 'encoches' ? y + TRAV.h - TRAV.creux : y + .0125; }
+function fondCase(g, niv) { const y = g.yb(niv); return g.st === 'caisse' ? y : g.st === 'bois' ? y + .009 : g.st === 'pierre' ? y + .025 : g.st === 'encoches' ? y + TRAV.h - TRAV.creux : y + .0125; }
 
 function structure3D(r, g, M) {
   const { st, L, D, H, cw, ch, base, top } = g, Hu = H - base - top, faces = r.faces > 1 ? ['A', 'B'] : ['A'];
@@ -2170,6 +2393,15 @@ function structure3D(r, g, M) {
     boite('ampoule', M, 0, H - top - .006, D / 2 - .03, L * .92, .006, .012);
     for (const x of [-L / 2 - e / 2, L / 2 + e / 2]) boite('caisson', M, x, base + Hu / 2, D / 2 + .03, e, Hu + .02, .03);
     boite('vitre', M, 0, base + Hu / 2, D / 2 + .03, L, Hu, .006);
+  } else if (st === 'caisse') {   // pile de caisses : dessinées par caisses3D, rien d'autre
+  } else if (st === 'tonneau') {   // tonneau couché sur un chantier : douelles bombées, cercles de fer
+    const T = THREE, c = .07, R = Math.min(D / 2, (H - c) / 2), y0 = c + R * .92, bombe = k => .84 + .16 * (1 - k * k);   // rayon relatif le long du fût (k de -1 à 1)
+    G3.geo.tonneau ||= new T.LatheGeometry(Array.from({ length: 17 }, (_, i) => { const k = i / 8 - 1; return new T.Vector2(bombe(k), k / 2); }), 32);
+    const mesh = (geo, mat, m) => { const o = new T.Mesh(geo, mat); o.matrixAutoUpdate = false; o.matrix.copy(m); o.castShadow = o.receiveShadow = true; (L3.objets ||= []).push(o); };
+    mesh(G3.geo.tonneau, G3.mat.boisV, mloc(M, 0, y0, 0, R, L, R, 0, 0, Math.PI / 2));
+    for (const x of [-1, 1]) mesh(G3.geo.cyl, G3.mat.fonce, mloc(M, x * L / 2 * .999, y0, 0, R * .84, .01, R * .84, 0, 0, Math.PI / 2));   // fonds
+    for (const k of [-.86, -.55, .55, .86]) { const rr = R * bombe(k) + .004; mesh(G3.geo.tore, G3.mat.metal, mloc(M, k * L / 2, y0, 0, rr, rr, rr * .35, 0, Math.PI / 2)); }
+    for (const x of [-.3, .3]) boite('fonce', M, x * L, c / 2, 0, .06, c, D * .9);   // chantier
   } else {   // étagère
     for (let i = 0; i <= r.colonnes; i++) for (const z of [D / 2 - .02, -D / 2 + .02]) boite('metal', M, -L / 2 + i * cw, H / 2, z, .035, H, .035);
     for (let j = 0; j <= r.niveaux; j++) boite('bois', M, 0, base + j * ch, 0, L + .04, .025, D);
@@ -2197,6 +2429,13 @@ function emplacement3D(g, face, col, niv, cfg, pos) {   // position d'une boutei
 }
 function caisses3D(g, M, face, col, niv, cfg, cont) {
   const n = g.n(face), fz = g.fz(face), cx = g.cx(face, col), yb = fondCase(g, niv), nb = cfg.nb || 1, cap = cfg.cap || 6;
+  if (g.st === 'caisse') {   // caisse posée : une vraie caisse par niveau, même vide ; étiquette couleur du vin si elle contient quelque chose
+    const h = g.ch * .97, y = yb + h / 2, dedans = cont;
+    boite('caisse', M, cx, y, 0, g.cw * .98, h, g.D * .98);
+    for (const k of [-.18, .18]) boite('fonce', M, cx, y + k * h, g.D * .49 + .001, g.cw * .98, .006, .003);   // joints des planches
+    if (dedans.length) boite('etiq', M, cx, y, g.D * .49 + .003, g.cw * .45, h * .35, .004, CAPSULE[dedans[0].v.couleur] || CAPSULE.autre);
+    return;
+  }
   const gx = Math.min(nb, Math.max(1, Math.floor(g.cw / .26))), gy = Math.ceil(nb / gx);
   const w = g.cw / gx * .94, h = Math.min((g.ch - .02) / gy * .95, .2), dd = Math.min(g.dF * .92, .34);
   for (let k = 0; k < nb; k++) {
@@ -2302,9 +2541,9 @@ function construire3D() {
   for (const r of etat.rayonnages.filter(x => x.salle === s.id)) {
     const g = geoRay(r), M = matRay(r, s), qR = quatRay(r), rg = new T.Group(), bt = [], cells = [];
     grp.add(rg); L3 = { boites: {}, tiges: [], tubes: [], tores: [], traverses: [] };
-    structure3D(r, g, M);
-    const ombre = new T.Mesh(G3.geo.plan, G3.mat.ombreRay); ombre.matrixAutoUpdate = false;   // ombre de contact sous le rayonnage
-    ombre.matrix.copy(mloc(M, 0, .005, 0, g.L + .45, g.D + .45, 1, -Math.PI / 2)); rg.add(ombre);
+    structure3D(r, g, M); (L3.objets || []).forEach(o => rg.add(o));
+    const ombre = new T.Mesh(G3.geo.plan, G3.mat.ombreRay), mg = STYLES[g.st].libre ? .15 : .45; ombre.matrixAutoUpdate = false;   // ombre de contact sous le rayonnage
+    ombre.matrix.copy(mloc(M, 0, .005, 0, g.L + mg, g.D + mg, 1, -Math.PI / 2)); rg.add(ombre);
     if (g.st === 'frigo') { const l = new T.PointLight(0xfff0dc, .7, 1.6, 2); l.position.copy(new T.Vector3(0, g.H - g.top - .08, g.D / 2 - .1).applyMatrix4(M)); rg.add(l); }   // éclairage intérieur
     for (const { face, col, niv } of casesDe(r)) {
       const cfg = cfgCase(r, face, col, niv), k = ck(r.id, face, col, niv), cont = occ.get(k) || [], n = g.n(face);
@@ -2595,6 +2834,9 @@ function vignette(k) {
   if (k === 'frigo') { s += R(30, 2, 60, 76, '#1c1b1d', 3) + R(34, 6, 52, 62, '#2a2326'); for (let j = 0; j < 6; j++) { const y = 15 + j * 9.5; s += R(35, y + 3.6, 50, 1.6, '#b47c45'); for (let i = 0; i < 6; i++) if ((i + j) % 5) s += O(40 + i * 8, y, 3.4, vin(i + j)); }
     s += R(36, 7, 48, 1.2, '#ffd9a0') + R(32, 4, 56, 66, 'rgba(255,255,255,.08)', 2) + R(36, 70, 48, 5, '#111'); }
   if (k === 'etagere') { for (let j = 0; j < 3; j++) { const y = 26 + j * 24; s += R(8, y, 104, 3, '#b47c45'); for (let i = 0; i < 4; i++) if ((i + j) % 3 !== 2) s += R(12 + i * 25, y - 16, 22, 16, '#d2a66b', 1) + R(18 + i * 25, y - 11, 10, 5, vin(i + j)); } s += R(8, 4, 3, 74, '#555') + R(109, 4, 3, 74, '#555'); }
+  if (k === 'caisse') { s += R(0, 66, 120, 14, '#4a3a30'); for (let j = 0; j < 2; j++) { const y = 42 - j * 26; s += R(32, y, 56, 24, '#c9955c', 1) + R(32, y + 8, 56, 1, '#7a5532') + R(32, y + 16, 56, 1, '#7a5532') + R(50, y + 8, 20, 8, '#efe6d2'); } }
+  if (k === 'tonneau') { s += R(0, 66, 120, 14, '#4a3a30') + R(30, 60, 8, 10, '#5a3d28') + R(82, 60, 8, 10, '#5a3d28') + `<ellipse cx="60" cy="40" rx="40" ry="24" fill="#a8703f"/>`;
+    for (const x of [30, 43, 77, 90]) s += R(x - 2, 18 + Math.abs(60 - x) / 6, 4, 44 - Math.abs(60 - x) / 3, '#3a3a3e'); }
   return `<svg viewBox="0 0 120 80">${s}</svg>`;
 }
 function placeLibre(s, w, h) {   // première place libre dans la pièce, avec une allée de 60 cm
@@ -2611,16 +2853,24 @@ function ouvrirNouveauRay() {
 function majRay(garderGrille) {
   const f = $('#frmRay'), st = STYLES[f.modele.value];
   if (!garderGrille) { f.colonnes.value = st.col; f.niveaux.value = st.niv; }
+  // caisse posée / tonneau : ni faces ni colonnes ; une caisse se règle en caisses empilées ; le code prend sa propre lettre (C1, T1)
+  if (st.libre) { f.faces.value = 1; f.colonnes.value = 1; if (st.deco) f.niveaux.value = 1; }
+  if (!garderGrille && /^[A-Z]\d+$/.test(f.code.value)) f.code.value = prochainCode(st.prefixe);
+  for (const n of ['faces', 'colonnes']) f[n].closest('label').hidden = !!st.libre;
+  f.niveaux.closest('label').hidden = !!st.deco; f.niveaux.closest('label').firstChild.textContent = st.libre ? 'Caisses empilées' : 'Cases en hauteur';
+  f.querySelector('button[value=ok]').textContent = st.deco ? 'Ajouter le tonneau' : st.libre ? 'Ajouter la caisse' : 'Créer le rayonnage';
   f.profondeur.value = +(st.D * (+f.faces.value)).toFixed(2);
   f.largeur.value = +(f.colonnes.value * st.pasL).toFixed(2);
   f.hauteur.value = hauteurDefaut({ style: f.modele.value, niveaux: +f.niveaux.value });
   const cap = f.colonnes.value * f.niveaux.value * f.faces.value * capa(st.defaut);
-  $('#rayResume').textContent = `${cap} bouteilles · ${TYPES_CASE[st.defaut.type]} · les dimensions se recalculent avec les colonnes et niveaux, vous pouvez les corriger.`;
+  $('#rayResume').textContent = st.deco ? 'Objet de décor : il se place sur le plan, sans bouteilles.'
+    : st.libre ? `${cap} bouteilles · caisses de ${st.defaut.cap} (12 se règle ensuite) · à poser au sol ou sous un rayonnage, en le glissant sur le plan.`
+    : `${cap} bouteilles · ${TYPES_CASE[st.defaut.type]} · les dimensions se recalculent avec les colonnes et niveaux, vous pouvez les corriger.`;
 }
 $('#frmRay').addEventListener('change', e => { if (e.target.name === 'modele') majRay(); if (['colonnes', 'niveaux', 'faces'].includes(e.target.name)) majRay(true); });
 $('#dlgRay').addEventListener('close', () => {
   if ($('#dlgRay').returnValue !== 'ok') return;
-  const f = $('#frmRay'), s = etat.salles.find(x => x.id === salleSel), k = f.modele.value, code = f.code.value.trim().toUpperCase() || prochainCode();
+  const f = $('#frmRay'), s = etat.salles.find(x => x.id === salleSel), k = f.modele.value, code = f.code.value.trim().toUpperCase() || prochainCode(STYLES[k].prefixe);
   if (etat.rayonnages.some(r => r.code === code || r.codeB === code)) return alert(`Le code ${code} est déjà utilisé.`);
   const d = { salle: s.id, code, style: k, faces: +f.faces.value, colonnes: Math.max(1, parseInt(f.colonnes.value) || 1), niveaux: Math.max(1, parseInt(f.niveaux.value) || 1),
     largeur: Math.max(.2, num(f.largeur.value) || 1), hauteur: Math.max(.2, num(f.hauteur.value) || 1), profondeur: Math.max(.1, num(f.profondeur.value) || .3), defaut: { ...STYLES[k].defaut } };
@@ -2787,7 +3037,7 @@ function rAccords() {
       okRegion ? v.region + ' : région conseillée' : null, cep.length ? cep.join(', ') + ' : cépage conseillé' : null, PHASES[phase(v)]].filter(Boolean).join(' · ') };
   }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 10);
   $('#reco').innerHTML = `<p><b>${esc(plat.nom)}</b> · couleurs conseillées : ${Object.entries(plat.c).sort((a, b) => b[1] - a[1]).map(([k]) => dot(k) + COULEURS[k]).join(', ')}${plat.g ? ` · cépages : ${plat.g.join(', ')}` : ''}</p>` +
-    (reco.length ? `<table><thead><tr><th>Score</th><th>Vin</th><th class="hide-sm">Pourquoi</th><th>Emplacement</th><th></th></tr></thead><tbody>${reco.map(({ v, score, pourquoi }) => `<tr><td class="score">${score}%</td>
+    (reco.length ? `<table><thead><tr><th>Score</th><th>Vin</th><th class="hide-sm">Pourquoi</th><th>Emplacement</th><th></th></tr></thead><tbody>${reco.map(({ v, score, pourquoi }) => `<tr style="--vc:var(--${v.couleur || 'autre'})"><td class="score">${score}%</td>
       <td>${dot(v.couleur)}${lienVin(v)}<div class="muted" style="font-size:12px">${esc(v.domaine || '')} · ${v.quantite} bt</div></td>
       <td class="hide-sm muted" style="font-size:13px">${esc(pourquoi)}</td><td>${emplacementCourt(v)}</td>
       <td style="white-space:nowrap"><button class="small" data-boire="${v.id}">🍷 Boire</button> <button class="small" data-pick="${v.id}">🧺</button></td></tr>`).join('')}</tbody></table>`
@@ -2921,8 +3171,8 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:24";
-window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copieVers": "famille", "nom": "Ma Cave bêta", "libelle": "bêta"};
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:34";
+window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
    - Le service worker (sw.js) garde l'appli sur l'appareil et l'installe à chaque publication.
@@ -2974,7 +3224,20 @@ const LISTES = ['vins', 'salles', 'rayonnages', 'mouvements'];   // tableaux d'o
 const CARTES = ['textures'];                                      // objets { id: … }
 const COLLS = [...LISTES, ...CARTES, 'meta'];
 const DRAPEAU = 'maCave.synchro';
-const RACINE = 'caves/' + (CFG.cave || 'famille');
+let RACINE = null;   // 'caves/<cave>' : la cave du compte connecté, lue sur sa fiche comptes/<uid> (voir caveDuCompte)
+const NOM_CAVE = /^[\w-]+(\/[\w-]+\/[\w-]+)*$/;   // « famille », ou un sous-chemin pour les essais (« essai/copies/cible »)
+
+/* Une cave par compte : la fiche comptes/<uid> = { cave: 'famille' } dit quelle cave ouvrir (créée par Félix dans la console Firebase).
+   Hors ligne : la fiche vient du cache, sinon du dernier nom retenu sur l'appareil. `repli` (CFG.cave, CFG.copieVers) ne sert qu'aux essais et à la transition. */
+async function caveDuCompte(u, base, retenir, repli) {
+  const memo = 'maCave.caveDe.' + u.uid;
+  try {
+    const d = await F.getDoc(F.doc(base, (CFG.comptes || 'comptes') + '/' + u.uid)), c = d.exists() && d.data().cave;
+    if (c && NOM_CAVE.test(c)) { if (retenir) localStorage.setItem(memo, c); return c; }
+    if (!d.metadata.fromCache) return repli || null;   // le serveur dit : pas de fiche
+  } catch (e) { console.warn('fiche du compte illisible', e.code || e); }   // hors ligne sans cache, ou règles sans fiche
+  return (retenir && localStorage.getItem(memo)) || repli || null;
+}
 const estObj = x => x && typeof x === 'object' && !Array.isArray(x);
 const canon = x => JSON.stringify(x, (k, v) => estObj(v) ? Object.keys(v).sort().reduce((o, c) => (o[c] = v[c], o), {}) : v);
 const copie = x => JSON.parse(JSON.stringify(x));
@@ -3059,13 +3322,13 @@ function fenetreConnexion(msg) {
 function fenetreCompte() {
   dlg.innerHTML = `<form method="dialog">
     <h2>Cave partagée</h2>
-    <p>Connecté : <b>${esc(utilisateur.email || 'compte d\'essai')}</b></p>
+    <p>Connecté : <b>${esc(utilisateur.email || 'compte d\'essai')}</b>${RACINE ? ' · cave « ' + esc(RACINE.slice(6)) + ' »' : ''}</p>
     <p>${esc(pastille.textContent)}${derniereErreur ? '<br><span style="color:#b00020">' + esc(derniereErreur) + '</span>' : ''}</p>
     <p class="hint">Les modifications faites sans réseau sont gardées sur l'appareil et partent toutes seules au retour du réseau, appli ouverte.<br>Version de l'appli : ${esc(VERSION)}</p>
-    ${CFG.copieVers && pret ? `<fieldset id="synCopie"><legend>Copier l'installation vers « ${esc(CFG.copieVers)} »</legend>
-      <p class="hint">Pièces, rayonnages, réglages et textures de cette cave remplacent ceux de la cave cible. Jamais les vins, les mouvements,
+    ${CFG.copie && pret ? `<fieldset id="synCopie"><legend>Copier l'installation vers une autre cave</legend>
+      <p class="hint">Pièces, rayonnages, réglages et textures de cette cave remplacent ceux de la cave du compte saisi. Jamais les vins, les mouvements,
       le prélèvement ni l'inventaire. Refusé si la cave cible contient déjà des vins. Relançable.</p>
-      ${CFG.anonyme ? '' : `<label>Compte de la cave cible<input name="email" type="email" autocomplete="off"></label>
+      ${CFG.anonyme ? '' : `<label>Compte de la cave cible (e-mail)<input name="email" type="email" autocomplete="off"></label>
       <label>Mot de passe<input name="mdp" type="password" autocomplete="off"></label>`}
       <p id="synCopieMsg"></p><button type="button" id="synCopier">Copier l'installation</button></fieldset>` : ''}
     <div class="row" style="justify-content:space-between"><button type="button" id="synSortir">Se déconnecter</button><button class="primary" value="ok">Fermer</button></div>
@@ -3078,7 +3341,7 @@ function fenetreCompte() {
   if (bc) bc.onclick = async () => {
     const f = dlg.querySelector('form'), msg = dlg.querySelector('#synCopieMsg');
     bc.disabled = true; msg.textContent = 'Copie…';
-    try { msg.textContent = await copierInstallation(CFG.copieVers, f.email?.value.trim(), f.mdp?.value); }
+    try { msg.textContent = await copierInstallation(f.email?.value.trim(), f.mdp?.value); }
     catch (e) { msg.textContent = 'Échec : ' + (e.code || e.message); }
     bc.disabled = false;
   };
@@ -3088,15 +3351,15 @@ function fenetreCompte() {
 /* Copie de l'installation (pièces, rayonnages, réglages, textures) vers une autre cave, connectée avec SON compte, dans une instance
    Firebase à part et sans mémoire (le compte de cette appli ne change pas). Ne touche jamais aux vins, mouvements, prélèvement, inventaire. */
 const INSTALL = ['salles', 'rayonnages', 'textures'];
-async function copierInstallation(cave, email, mdp) {
-  if (!/^[\w-]+(\/[\w-]+\/[\w-]+)*$/.test(cave || '')) throw new Error('cave cible invalide');
-  const cible = 'caves/' + cave;
-  if (cible === RACINE) throw new Error('la cave cible est celle-ci');
+async function copierInstallation(email, mdp) {
   const a2 = AP.initializeApp(CFG.firebase, 'copie-' + Date.now());
   try {
     const au2 = F.initializeAuth(a2, { persistence: F.inMemoryPersistence });
     if (CFG.anonyme) await F.signInAnonymously(au2); else await F.signInWithEmailAndPassword(au2, email, mdp);
     const db2 = F.getFirestore(a2);
+    const cave = await caveDuCompte(au2.currentUser, db2, false, CFG.copieVers), cible = 'caves/' + cave;   // la cave du compte cible, lue sur sa fiche
+    if (!cave) return 'Arrêt : ce compte n\'a pas de cave (fiche ' + (CFG.comptes || 'comptes') + '/' + au2.currentUser.uid + ' absente). Rien n\'a été copié.';
+    if (cible === RACINE) return 'Arrêt : ce compte ouvre la cave actuelle. Rien n\'a été copié.';
     if (!(await F.getDocs(F.query(F.collection(db2, cible + '/vins'), F.limit(1)))).empty)
       return 'Arrêt : la cave cible contient déjà des vins. Rien n\'a été copié.';
     const src = { salles: etat.salles || [], rayonnages: etat.rayonnages || [], textures: etat.textures || {} };
@@ -3231,7 +3494,7 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
     window.synchroCave = { horsLigne: b => b ? fs.disableNetwork(db) : fs.enableNetwork(db), attendre: () => fs.waitForPendingWrites(db), etat: () => ({ pret, ...etatSyn, derniereErreur }) };   // pour les tests et le dépannage
   } catch (e) { console.warn('Firebase indisponible', e); pastille.textContent = '⚠️ Synchro indisponible'; return; }
   let premiere = true;
-  F.onAuthStateChanged(auth, u => {
+  F.onAuthStateChanged(auth, async u => {
     utilisateur = u; majPastille();
     if (!u) {
       if (CFG.anonyme) { F.signInAnonymously(auth).catch(e => console.warn(e)); return; }   // essais uniquement
@@ -3239,8 +3502,14 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
       premiere = false; return;
     }
     premiere = false;
-    if (ecouteurs.length) return;
+    if (ecouteurs.length || RACINE) return;
     document.body.appendChild(voile);
+    const cave = await caveDuCompte(u, db, true, CFG.cave);
+    if (!cave) {   // compte sans fiche : l'appli marche seule sur l'appareil, rien n'est envoyé
+      derniereErreur = 'Ce compte n\'a pas encore de cave partagée : demandez à la personne qui gère l\'appli.';
+      voile.remove(); majPastille(); return;
+    }
+    RACINE = 'caves/' + cave;
     setTimeout(() => { if (!pret) voile.textContent = 'Chargement de la cave… (premier lancement : il faut du réseau)'; }, 8000);
     for (const nom of COLLS) {
       const cible = nom === 'meta' ? F.doc(db, RACINE + '/meta/etat') : F.collection(db, RACINE + '/' + nom);
