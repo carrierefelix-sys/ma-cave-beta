@@ -504,8 +504,8 @@
     <div class="fgrid etroit">
       <label>Code<input name="code" required></label>
       <label>Faces<select name="faces"><option value="1">1 (contre un mur)</option><option value="2">2 (dos à dos)</option></select></label>
-      <label>Colonnes<input name="colonnes" type="number" min="1" max="80" required></label>
-      <label>Niveaux<input name="niveaux" type="number" min="1" max="40" required></label>
+      <label>Cases en largeur<input name="colonnes" type="number" min="1" max="80" required></label>
+      <label>Cases en hauteur<input name="niveaux" type="number" min="1" max="40" required></label>
       <label>Longueur (m)<input name="largeur" type="number" min="0.2" step="0.01" required></label>
       <label>Hauteur (m)<input name="hauteur" type="number" min="0.2" step="0.01" required></label>
       <label>Profondeur (m)<input name="profondeur" type="number" min="0.1" step="0.01" required></label>
@@ -756,6 +756,7 @@ function migrer(e) {   // remet à niveau les anciennes sauvegardes
   (e.vins || []).forEach(v => { if ((v.gardeMin != null || v.gardeMax != null) && v.millesime && v.boireDe == null && v.boireJusque == null) {
     v.boireDe = v.millesime + (v.gardeMin ?? v.gardeMax); v.boireJusque = v.millesime + (v.gardeMax ?? v.gardeMin); v.gardeSource = v.gardeSource || 'votre saisie précédente (sans source)'; }
     delete v.gardeMin; delete v.gardeMax; });
+  e.rayonnages.forEach(r => { if (r.style === 'frigo') { r.faces = 1; r.defaut = { ...r.defaut, type: 'alveoles', cap: 1 }; } });
   e.version = 3;
   return e;
 }
@@ -1641,8 +1642,8 @@ function rPanneau(occ) {
 }
 function champsCase(c, prefixe) {
   return `<label class="wide">Type de case<select data-${prefixe}="type">${Object.entries(TYPES_CASE).map(([k, l]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    ${c.type === 'alveoles' ? `<label>Bouteilles en largeur<input data-${prefixe}="cap" type="number" min="1" max="24" value="${c.cap || 1}"></label>
-      <label>En profondeur<input data-${prefixe}="prof" type="number" min="1" max="4" value="${c.prof || 1}"></label>`
+    ${c.type === 'alveoles' ? `<label>Bouteilles côte à côte<input data-${prefixe}="cap" type="number" min="1" max="24" value="${c.cap || 1}"></label>
+      <label>Bouteilles l'une derrière l'autre<input data-${prefixe}="prof" type="number" min="1" max="4" value="${c.prof || 1}"></label>`
     : c.type === 'caisse' ? `<label>Caisses par case<input data-${prefixe}="nb" type="number" min="1" max="20" value="${c.nb || 1}"></label>
       <label>Bouteilles par caisse<input data-${prefixe}="cap" type="number" min="1" max="24" value="${c.cap || 6}"></label>`
     : `<label>Capacité (bouteilles)<input data-${prefixe}="cap" type="number" min="1" max="500" value="${c.cap || 12}"></label>`}`;
@@ -1655,28 +1656,29 @@ function lireCase(el, prefixe, base) {
 }
 function signalerPerte() { const n = nettoyerPositions(); if (n) alert(`${n} bouteille(s) n'ont plus de place à leur adresse : elles passent en « à ranger ».`); }
 function panneauRayon(el) {
-  const r = rayById(raySel);
-  el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">Rayonnage ${esc(r.code)}</h3><button class="small primary" id="ouvrirRay">Voir de face</button></div>
+  const r = rayById(raySel), fr = r.style === 'frigo';   // cave frigo : clayettes × bouteilles par clayette, rien d'autre à régler
+  el.innerHTML =`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Rayonnage ${esc(r.code)}</h3><button class="small primary" id="ouvrirRay">Voir de face</button></div>
     <p class="hint">${occRay(r)}/${capaRay(r)} bouteilles · ${r.colonnes * r.niveaux * r.faces} cases</p>
     <div class="fgrid etroit">
       <label>Code<input data-r="code" value="${esc(r.code)}"></label>
-      <label>Faces<select data-r="faces"><option value="1" ${r.faces === 1 ? 'selected' : ''}>1 (contre un mur)</option><option value="2" ${r.faces === 2 ? 'selected' : ''}>2 (dos à dos)</option></select></label>
-      <label>Colonnes<input data-r="colonnes" type="number" min="1" max="60" value="${r.colonnes}"></label>
-      <label>Niveaux<input data-r="niveaux" type="number" min="1" max="40" value="${r.niveaux}"></label>
+      ${fr ? '' : `<label>Faces<select data-r="faces"><option value="1" ${r.faces === 1 ? 'selected' : ''}>1 (contre un mur)</option><option value="2" ${r.faces === 2 ? 'selected' : ''}>2 (dos à dos)</option></select></label>`}
+      <label>${fr ? 'Bouteilles par clayette' : 'Cases en largeur'}<input data-r="colonnes" type="number" min="1" max="60" value="${r.colonnes}"></label>
+      <label>${fr ? 'Clayettes' : 'Cases en hauteur'}<input data-r="niveaux" type="number" min="1" max="40" value="${r.niveaux}"></label>
       <label>Longueur (m)<input data-r="largeur" type="number" min="0.2" step="0.05" value="${r.largeur}"></label>
       <label>Profondeur (m)<input data-r="profondeur" type="number" min="0.1" step="0.05" value="${r.profondeur}"></label>
       <label>Hauteur (m)<input data-r="hauteur" type="number" min="0.2" step="0.05" value="${r.hauteur}"></label>
       <label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>
       <label class="wide">Pièce<select data-r="salle">${etat.salles.map(s => `<option value="${s.id}" ${s.id === r.salle ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>
     </div>
-    <h3>Cases par défaut</h3><div class="fgrid etroit" id="defCase">${champsCase(r.defaut, 'd')}</div>
+    ${fr ? `<div class="fgrid etroit" id="defCase"><label>Rangées de bouteilles par clayette<input data-d="prof" type="number" min="1" max="4" value="${r.defaut.prof || 1}"></label></div>`
+      : `<h3>Dans chaque case</h3><div class="fgrid etroit" id="defCase">${champsCase(r.defaut, 'd')}</div>`}
     <p class="hint">${Object.keys(r.cases).length ? Object.keys(r.cases).length + ' case(s) réglée(s) différemment (à modifier depuis la vue du rayonnage).' : 'Pour une case différente, ouvrez le rayonnage et cliquez dessus.'}</p>
     <div class="row"><button class="small" id="rotRay">↻ Tourner</button><button class="small" id="dupRay">⧉ Dupliquer</button><button class="small" id="etqRay">🏷 Étiquettes</button><button class="small" id="supRay">Supprimer</button></div>`;
   el.querySelectorAll('[data-r]').forEach(i => i.onchange = () => {
     const k = i.dataset.r;
     if (k === 'code') { const v = i.value.trim().toUpperCase(); if (v && !etat.rayonnages.some(x => x !== r && x.code === v)) r.code = v; else alert('Code vide ou déjà utilisé.'); }
     else if (k === 'salle') r.salle = i.value;
-    else if (k === 'style') r.style = i.value;
+    else if (k === 'style') { r.style = i.value; if (r.style === 'frigo') { r.faces = 1; r.defaut = { ...STYLES.frigo.defaut }; } }
     else if (k === 'largeur' || k === 'profondeur' || k === 'hauteur') r[k] = Math.max(.1, num(i.value) || r[k]);
     else r[k] = Math.max(1, parseInt(i.value) || r[k]);
     if (k === 'salle') salleSel = r.salle;
@@ -2824,7 +2826,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 16:26";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 16:33";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
