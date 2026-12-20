@@ -1968,7 +1968,7 @@ function majCave3D() {
   b.classList.toggle('feuille-ranger', on && feuilleCave === 'ranger');
 }
 $('#caveIcones').onclick = e => { const x = e.target.closest('[data-f]'); if (x) { feuilleCave = x.dataset.f; majCave3D(); } };
-$('#fermeFeuille').onclick = () => { feuilleCave = null; majCave3D(); };
+$('#fermeFeuille').onclick = () => { feuilleCave = null; if (typeof remettre3D === 'function' && G3.anim) remettre3D(); majCave3D(); };   // fermer la feuille remet aussi la bouteille sortie
 // la feuille prend la hauteur de son contenu ; la 3D se range juste au-dessus (--hf)
 new ResizeObserver(() => document.body.style.setProperty('--hf', $('#caveCote').offsetHeight + 'px')).observe($('#caveCote'));
 telephone.addEventListener('change', () => { if (vue === 'cave') rCave(); });
@@ -2364,7 +2364,7 @@ function panneauCase0(el, occ) {
     if (deplacement) h += `<p><button class="primary" id="deposer" ${lib.length ? '' : 'disabled'}>Déposer ici</button> ${lib.length ? '' : '<span class="muted">case pleine</span>'}</p>`;
     h += Object.entries(grp).map(([id, ps]) => { const v = vinById(id), pl = cfg.type !== 'casier' ? ps.map(p => libPos(cfg, p.pos)).filter(Boolean).join(', ') : '';
       return `<div class="case-vin">${dot(v.couleur)}${lienVin(v)}${ps.length > 1 ? ' ×' + ps.length : ''}${pl ? ` <span class="muted">${esc(pl)}</span>` : ''}
-        <div class="row"><button class="small primary" data-act="boire" data-v="${id}">🍷 Boire</button><button class="small" data-act="pick" data-v="${id}">🧺 Prélever</button><button class="small" data-act="dep" data-v="${id}">Déplacer</button></div></div>`; }).join('');
+        <div class="row"><button class="small" data-act="fiche" data-v="${id}">Fiche</button><button class="small primary" data-act="boire" data-v="${id}">🍷 Boire</button><button class="small" data-act="pick" data-v="${id}">🧺 Prélever</button><button class="small" data-act="dep" data-v="${id}">Déplacer</button></div></div>`; }).join('');
     if (vR && lib.length && nonRangees(vR)) {   // « Ranger ici » seulement s'il y a de la place et une bouteille à ranger
       h += `<div class="case-ranger">${dot(vR.couleur)}${esc(nomCourt(vR))} · ${nonRangees(vR)} à ranger
         <div class="row"><input id="nbIci" type="number" min="1" value="${Math.min(nonRangees(vR), lib.length) || 1}" style="width:70px" aria-label="Nombre de bouteilles"><button class="small primary" id="rangerIci" ${lib.length && nonRangees(vR) ? '' : 'disabled'}>Ranger ici</button></div></div>`;
@@ -2377,6 +2377,7 @@ function panneauCase0(el, occ) {
   el.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
     const v = vinById(b.dataset.v), p = grp[v.id][grp[v.id].length - 1];   // la plus en arrière / la dernière
     const pAvant = grp[v.id][0];
+    if (b.dataset.act === 'fiche') voirFiche(v.id);
     if (b.dataset.act === 'boire') demanderBoire(v.id, pAvant);
     if (b.dataset.act === 'pick') ajouterPrelevement(v.id);
     if (b.dataset.act === 'dep') { deplacement = { vin: v.id, p }; rCave(); }
@@ -3147,7 +3148,7 @@ function clicInterface3D(e) {
 
 /* ---------- animation de la bouteille choisie ---------- */
 function bulle3D(b) {
-  const el = $('#v3bulle'); if (!b) { el.hidden = true; return; }
+  const el = $('#v3bulle'); if (!b || deuxTemps()) { el.hidden = true; return; }   // téléphone : une seule carte, la feuille du bas (Fiche, Boire, Prélever, Déplacer)
   const v = b.v; el.hidden = false;
   el.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-start;gap:6px;flex-wrap:nowrap"><div>${dot(v.couleur)}<b>${esc(nomCourt(v))}</b>
       <div class="muted" style="font-size:12.5px">${esc([v.domaine, v.appellation].filter(Boolean).join(' · '))}</div></div><button class="small" data-b3="remettre" title="Remettre en place">✕</button></div>
@@ -3177,7 +3178,7 @@ function demarrerAnim3D(b) {
   } else A.a = { p: A.mid.clone(), q: b.quat.clone(), s: b.sc };
   Object.assign(A, { phase: 'sortie', t0: performance.now(), d: mode === 'pivoter' ? 1150 : 600 });
   // téléphone : la bulle couvre le bas de l'écran, la caméra vise un peu sous la bouteille pour la montrer en entier au-dessus
-  const vise = A.a.p.clone(); if (deuxTemps()) vise.y -= .09 * Math.max(1, b.sc * b.kl);
+  const vise = A.a.p.clone(); if (deuxTemps()) vise.y -= .055 * Math.max(1, b.sc * b.kl);
   viser(vise, (mode === 'pivoter' ? .75 : 1.1) * Math.max(1, b.kl), ctl.th, mode === 'pivoter' ? 1.5 : 1.35);
 }
 function poseAnim(A, t) {
@@ -4026,7 +4027,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 23:21";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:24";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
