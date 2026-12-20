@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script>/* relevé des erreurs (script ou fichier non chargé), affichées par supports.js : sur iPhone, pas de console */
+window.ERREURS_CAVE = [];
+addEventListener('error', function (e) { var t = e.target;
+  ERREURS_CAVE.push(t && t !== window && (t.src || t.href) ? 'Fichier non chargé : ' + (t.src || t.href).split('/').pop()
+    : (e.message || 'erreur') + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')');
+  if (window.montrerErreursCave) montrerErreursCave(); }, true);
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ma Cave</title>
@@ -40,6 +47,18 @@
   .code { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: #f3eef0; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
   .ph-jeune { background: #e3ecf7; color: #2d4f7c; } .ph-pret { background: #e6f3e6; color: #2f6b2f; }
   .ph-apogee { background: #fbe7c6; color: #8a5300; } .ph-declin { background: #f6dada; color: #8e1b1b; }
+  .ph-inconnu { background: #eeeaeb; color: #6b5d62; }
+  .cat-bloc { background: #faf5f6; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+  .cat-res { display: flex; flex-direction: column; max-height: 260px; overflow: auto; margin-top: 6px; }
+  .cat-res button { text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; margin-top: 4px; display: flex; gap: 8px; align-items: center; }
+  .cat-res button:hover, .cat-res button.on { border-color: var(--accent); background: #fff6f8; }
+  .cat-res .src { margin-left: auto; font-size: 11px; color: #8a7a80; white-space: nowrap; }
+  .cat-res .creer { border-style: dashed; color: var(--accent); font-weight: 600; }
+  .liens-src a, .cat-choix a, .f-infos a { color: var(--accent); }
+  .crit { margin-top: 6px; font-size: 13px; } .crit > div { margin-top: 3px; } .crit .muted { font-size: 12px; }
+  .cat-choix { background: #f3f8f3; border: 1px solid #cfe3cf; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; }
+  .cat-choix button { margin: 3px 2px 0 0; }
+  .f-src { font-size: 12px; color: #6b5d62; }
   button, .btn { font: inherit; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; color: var(--ink); }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   button.small { padding: 3px 8px; font-size: 13px; }
@@ -533,6 +552,23 @@
     .f-titre h2 { font-size: 30px; }
   }
 </style>
+<style>
+  .etq { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 8px; }
+  .etq-btn { position: relative; display: inline-block; }
+  .etq-fichier { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }   /* pas display:none : certains iPhone n'ouvrent alors plus l'appareil photo */
+  .etq-aide { font-size: 12px; }
+  .etq-msg { margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; border-left: 3px solid currentColor; font-size: 14px; background: rgba(127,127,127,.12); }
+  .etq-msg.trouve { border-left-color: #3f8f4f; } .etq-msg.alerte { border-left-color: #c0392b; } .etq-msg.choix { border-left-color: #c9a227; }
+  .etq-lu { margin-top: 4px; font-size: 12px; } .etq-lu pre { white-space: pre-wrap; margin: 4px 0 0; font-size: 11px; max-height: 120px; overflow: auto; }
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#7a1f3d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ma Cave bêta">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="icon" href="icones/icone-192.png">
 </head>
 <body>
 <header>
@@ -596,10 +632,10 @@
       <button id="btnFrigo" class="cfg-only">+ Cave frigo</button>
       <button id="btnRay" class="cfg-only">+ Rayonnage</button>
       <button id="btnDecor" class="cfg-only">+ Décor</button>
-      <input id="caveQ" class="consult-only" placeholder="Trouver un vin ou une adresse (ex. R2-A-C3-N4)…" style="max-width:340px">
+      <input id="caveQ" class="consult-only" placeholder="Trouver un vin ou une adresse (ex. R2-B-3)…" style="max-width:340px">
       <button id="btnEtiqTout" class="cfg-only">Étiquettes de la pièce</button>
       <span class="cfg-only hint" style="margin:0">Glissez les rayonnages sur le plan pour les placer, cliquez-en un pour le régler.</span>
-      <span class="modes" id="modesCave"><button data-mode="3d">Vue 3D</button><button data-mode="plan">Plan 2D</button></span>
+      <span class="modes cfg-only" id="modesCave"><button data-mode="3d">Vue 3D</button><button data-mode="plan">Plan 2D</button></span>
     </div>
     <div id="bandeau"></div>
     <div class="row" style="align-items:flex-start">
@@ -684,10 +720,18 @@
 
 <!-- Dialogue : vin -->
 <dialog id="dlg">
-  <form method="dialog" id="frm">
+  <form method="dialog" id="frm" autocomplete="off">
     <h2 id="dlgTitre">Ajouter un vin</h2>
+    <div id="catBloc" class="cat-bloc">
+      <div class="etq"><label class="btn etq-btn">📷 Photographier l’étiquette<input type="file" id="etqIn" accept="image/*" class="etq-fichier"></label><span class="muted etq-aide">retrouve le vin dans la base et garde la photo</span></div>
+      <div id="etqMsg" class="etq-msg" hidden></div>
+      <label>Chercher dans le catalogue<input id="catQ" autocomplete="off" placeholder="Domaine, château, appellation… (ex. Grange des Pères, Pauillac)"></label>
+      <div id="catRes" class="cat-res"></div>
+    </div>
+    <div id="catChoix" class="cat-choix" hidden></div>
+    <input type="hidden" name="lienWiki"><input type="hidden" name="lienSite"><input type="hidden" name="accords"><input type="hidden" name="degre"><input type="hidden" name="corps"><input type="hidden" name="acidite"><input type="hidden" name="noteCommu"><input type="hidden" name="nbAvis">
     <div class="fgrid">
-      <label class="wide">Nom du vin *<input name="nom" required list="dl-nom"></label>
+      <label class="wide">Nom du vin *<input name="nom" required autocomplete="off"></label>
       <!-- l'essentiel d'abord (Félix, 20/12/2026 : formulaire réduit aux données clés) ; le reste est replié dans « Plus de détails » -->
       <label>Millésime<input name="millesime" type="number" min="1900" max="2100" inputmode="numeric"></label>
       <label>Couleur<select name="couleur"></select></label>
@@ -704,8 +748,9 @@
       <label>Région<input name="region" list="dl-region"></label>
       <label>Pays<input name="pays" value="France"></label>
       <label class="wide">Cépages (séparés par des virgules)<input name="cepages" list="dl-cepages"></label>
-      <label>Boire à partir de (ans)<input name="gardeMin" type="number" min="0" step="1" placeholder="auto"></label>
-      <label>Boire avant (ans)<input name="gardeMax" type="number" min="0" step="1" placeholder="auto"></label>
+      <label>À boire à partir de (année)<input name="boireDe" type="number" min="1900" max="2200" placeholder="ex. 2026"></label>
+      <label>Jusqu'à (année)<input name="boireJusque" type="number" min="1900" max="2200" placeholder="ex. 2040"></label>
+      <input type="hidden" name="gardeSource"><input type="hidden" name="gardeLien">
       <label>Valeur estimée unitaire (€)<input name="valeur" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Date d'achat<input name="dateAchat" type="date"></label>
       <label>Fournisseur<input name="fournisseur" list="dl-fournisseur"></label>
@@ -820,7 +865,7 @@
    ===================================================================== */
 const CLE = 'maCave.v1';
 const COULEURS = { rouge: 'Rouge', blanc: 'Blanc', rose: 'Rosé', effervescent: 'Effervescent', liquoreux: 'Liquoreux / doux', autre: 'Autre' };
-const PHASES = { jeune: 'Trop jeune', pret: 'Prêt à boire', apogee: 'Apogée', declin: 'À boire vite' };
+const PHASES = { jeune: 'Trop jeune', pret: 'Prêt à boire', apogee: 'Apogée', declin: 'À boire vite', inconnu: 'Fenêtre à renseigner' };
 const TYPES_CASE = {
   alveoles: 'Alvéoles (une bouteille par place)',
   casier: 'Casier (plusieurs bouteilles en vrac)',
@@ -992,6 +1037,9 @@ function migrer(e) {   // remet à niveau les anciennes sauvegardes
   e.rayonnages.forEach(r => { r.style ||= r.defaut.type === 'caisse' ? 'etagere' : r.defaut.type === 'casier' ? 'pierre' : 'bois'; r.hauteur ||= hauteurDefaut(r); });
   e.reglages = { anim: 'pivoter', vueCave: '3d', ...(e.reglages || {}) };
   e.textures = e.textures || {};
+  (e.vins || []).forEach(v => { if ((v.gardeMin != null || v.gardeMax != null) && v.millesime && v.boireDe == null && v.boireJusque == null) {
+    v.boireDe = v.millesime + (v.gardeMin ?? v.gardeMax); v.boireJusque = v.millesime + (v.gardeMax ?? v.gardeMin); v.gardeSource = v.gardeSource || 'votre saisie précédente (sans source)'; }
+    delete v.gardeMin; delete v.gardeMax; });
   e.rayonnages.forEach(r => { if (r.style === 'frigo') { r.faces = 1; r.defaut = { ...r.defaut, type: 'alveoles', cap: 1 }; } });
   e.version = 3;
   return e;
@@ -1015,7 +1063,14 @@ const facesDe = r => r.faces > 1 ? ['A', 'B'] : ['A'];
 const cfgCase = (r, face, col, niv) => r.cases[`${face}-${col}-${niv}`] || r.defaut;
 const capa = c => c.type === 'alveoles' ? (c.cap || 1) * (c.prof || 1) : c.type === 'caisse' ? (c.nb || 1) * (c.cap || 6) : (c.cap || 1);
 const ck = (ray, face, col, niv) => `${ray}|${face}|${col}|${niv}`;
-const codeCase = (r, face, col, niv) => `${r.code}${r.faces > 1 ? '-' + face : ''}-C${col}-N${niv}`;
+const lettreCol = c => { let t = ''; for (c = +c; c > 0; c = Math.floor((c - 1) / 26)) t = String.fromCharCode(65 + (c - 1) % 26) + t; return t; };
+const numNiv = (r, niv) => r.niveaux - niv + 1;                      // 1 = niveau du haut
+const cote = f => f === 'B' ? 2 : 1;
+const nomCase = (r, col, niv) => `${lettreCol(col)}-${numNiv(r, niv)}`;
+// rayonnage dos à dos : chaque côté peut avoir son propre code (r.codeB pour le côté 2, Félix 20/12/2026) ; sinon R2/1, R2/2
+const codeFace = (r, f) => r.faces > 1 && r.codeB ? (f === 'B' ? r.codeB : r.code) : r.code + (r.faces > 1 ? '/' + cote(f) : '');
+const nomCote = (r, f) => 'Côté ' + (r.faces > 1 && r.codeB ? codeFace(r, f) : cote(f));
+const codeCase = (r, face, col, niv) => `${codeFace(r, face)}-${nomCase(r, col, niv)}`;
 function libPos(c, pos) {
   if (c.type === 'alveoles') {
     const cap = c.cap || 1, prof = c.prof || 1, x = pos % cap + 1, d = Math.floor(pos / cap);
@@ -1076,6 +1131,13 @@ function sortirBouteille(v, p, mouvement) {   // p : position précise, ou null 
   etat.mouvements.push({ date: aujourdhui(), vin: v.id, type: 'sortie', qte: 1, prix: valeurU(v), ...mouvement });
 }
 
+window.SOURCES_DONNEES = [ { "nom": "INAO via data.gouv.fr (appellations françaises et communes de leurs aires)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Registre eAmbrosia de la Commission européenne (appellations des autres pays de l'UE)", "licence": "CC BY 4.0", "lien": "https://creativecommons.org/licenses/by/4.0/deed.fr" }, { "nom": "Candiago et al. 2022, Scientific Data, doi:10.1038/s41597-022-01513-0 (cépages autorisés par AOP, état 2021)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Wikipédia FR (fiches de domaines, listes des classements)", "licence": "CC BY-SA 4.0", "lien": "https://creativecommons.org/licenses/by-sa/4.0/deed.fr" }, { "nom": "Wikidata (domaines)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Annuaire des exploitations HVE, ministère de l'Agriculture", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Professionnels engagés en bio, Agence Bio", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Répertoire SIRENE de l'INSEE (sociétés de culture de la vigne et de vinification)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "X-Wines, doi:10.3390/bdcc7010020 (cuvées et avis d'amateurs)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Wine Enthusiast, jeu winemag-data (notes et fenêtres de garde, faits seulement)", "licence": "CC BY-NC-SA 4.0", "lien": "https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr" }, { "nom": "Prix de marché relevés une fois par mois, pour les seules bouteilles de la cave (usage privé, conditions de chaque site) : Nicolas, Cavissima, Grands Bourgognes, Comptoir des Millésimes, Julien de Savignac, La Cave Spirituelle, Alsace à Boire, PetitesCaves, Simplement Vin, Champmarket, Union de Producteurs de Saint-Émilion, Cave de Tain, Plaimont, Champagne Nicolas Feuillatte, Ader (enchères), Tajan (enchères)", "licence": "Usage privé", "lien": "" }, { "nom": "Indice des prix à la consommation « Vin », INSEE (revalorisation du prix d'achat quand aucun prix n'est relevé)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "PaddleOCR PP-OCRv5 (PaddlePaddle), modèles de lecture du texte des étiquettes, convertis en ONNX par RapidOCR", "licence": "Apache 2.0", "lien": "https://github.com/PaddlePaddle/PaddleOCR" }, { "nom": "onnxruntime-web 1.31.1 (Microsoft), moteur d'exécution des modèles de lecture des étiquettes", "licence": "MIT", "lien": "https://github.com/microsoft/onnxruntime" }, { "nom": "Textures Poly Haven", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" } ];
+var CAT_APP = [], CAT_DOM = [], CAT_COM = [];   // remplis par catalogue.js, chargé à la demande ; absent : catalogue vide
+/* Fichiers de données chargés à la demande (formulaire d'ajout, fiche) et non au lancement : environ 50 Mo de mémoire en moins sur iPhone (20/12/2026).
+   Le service worker les garde en cache : ils se chargent aussi hors ligne. */
+const DONNEES = {}, CHARGEURS = [];
+function chargerFichier(f) { return DONNEES[f] ??= new Promise(r => { const s = document.createElement('script'); s.src = f; s.onload = s.onerror = () => r(); document.head.append(s); }); }
+const chargerDonnees = () => Promise.all(CHARGEURS.map(c => c()));
 /* ---------- vieillissement ---------- */
 function chercheAppellation(app) {
   const a = norm(app); if (!a) return null;
@@ -1086,23 +1148,20 @@ function chercheAppellation(app) {
   }
   return best;
 }
-function garde(v) {
-  let base = GARDE_DEFAUT[v.couleur] || GARDE_DEFAUT.autre, src = 'la couleur';
-  const app = chercheAppellation(v.appellation), reg = GARDE_REGION[v.region];
-  if (app && GARDE_APPELLATION[app][v.couleur]) { base = GARDE_APPELLATION[app][v.couleur]; src = 'l\'appellation ' + app; }
-  else if (reg && reg[v.couleur]) { base = reg[v.couleur]; src = 'la région ' + v.region; }
-  const min = v.gardeMin ?? base[0], max = v.gardeMax ?? base[1];
-  if (v.gardeMin != null && v.gardeMax != null) src = 'votre saisie';
-  return { min, max: Math.max(min, max), src };
+function garde(v) {   // fenêtre propre à CE vin, saisie depuis une source ; null si inconnue
+  if (v.boireDe == null && v.boireJusque == null) { const c = fenetreCritique(v); if (!c) return null; v = { ...v, boireDe: c.de ?? null, boireJusque: c.a ?? null, gardeSource: c.src, gardeLien: c.lien || '' }; }
+  const de = v.boireDe ?? (v.millesime && v.millesime <= v.boireJusque ? v.millesime : v.boireJusque), a = Math.max(de, v.boireJusque ?? v.boireDe);
+  return { de, a, ouvert: v.boireJusque == null, src: v.gardeSource || '', lien: v.gardeLien || '' };
 }
 function phase(v) {
-  if (!v.millesime) return 'pret';
-  const age = annee() - v.millesime, g = garde(v);
-  if (age < g.min) return 'jeune';
-  if (age > g.max) return 'declin';
-  return age >= g.min + (g.max - g.min) / 2 ? 'apogee' : 'pret';
+  const g = garde(v); if (!g) return 'inconnu';
+  const y = annee();
+  if (y < g.de) return 'jeune';
+  if (g.ouvert) return 'pret';
+  if (y > g.a) return 'declin';
+  return y >= g.de + (g.a - g.de) / 2 ? 'apogee' : 'pret';
 }
-const fenetre = v => { if (!v.millesime) return '—'; const g = garde(v); return `${v.millesime + g.min} → ${v.millesime + g.max}`; };
+const fenetre = v => { const g = garde(v); return g ? `${g.de} → ${g.ouvert ? '?' : g.a}` : '—'; };
 const valeurU = v => v.valeur ?? prixEstime(v)?.valeur ?? v.prixAchat ?? 0;
 /* Valeur d'un vin (Félix, 20/12/2026 : « Valeur saisie / valeur estimée ») : la saisie d'abord, puis le relevé mensuel des prix
    (window.PRIX, rempli par supports.js, qui appelle majPrix), puis le prix d'achat. Partout, on dit d'où vient la valeur. */
@@ -1175,7 +1234,7 @@ function rDash() {
   rCourbe();
 
   const prio = st.filter(v => ['declin', 'apogee'].includes(phase(v)))
-    .sort((a, b) => (a.millesime + garde(a).max) - (b.millesime + garde(b).max)).slice(0, 8);
+    .sort((a, b) => garde(a).a - garde(b).a).slice(0, 8);
   $('#aboire').innerHTML = prio.length ? `<div class="etagere"><div class="rangee">${prio.map(v => `<button type="button" data-fiche="${v.id}" title="Voir la fiche">${bouteilleSvg(v)}`
       + `<b>${esc(nomCourt(v))}</b><small>${esc(v.appellation || v.region || '')}</small>${tagPhase(phase(v))}</button>`).join('')}</div></div>` :
     '<div class="card empty">Rien d\'urgent : aucune bouteille à l\'apogée ou sur le déclin.</div>';
@@ -1295,8 +1354,8 @@ const COLS = {
   nom: ['Vin', v => `${v.photo ? `<img class="thumb" src="${v.photo}" alt="">` : ''}${dot(v.couleur)}${lienVin(v, v.nom)}<div class="muted" style="font-size:12px">${esc([v.domaine, v.appellation].filter(Boolean).join(' · '))}</div>`, v => v.nom.toLowerCase()],
   region: ['Région', v => esc(v.region), v => v.region || ''],
   millesime: ['Millésime', v => v.millesime || 'NM', v => v.millesime || 0],
-  phase: ['Phase', v => tagPhase(phase(v)), v => ['jeune', 'pret', 'apogee', 'declin'].indexOf(phase(v))],
-  fenetre: ['À boire', v => fenetre(v), v => v.millesime ? v.millesime + garde(v).max : 9999],
+  phase: ['Phase', v => tagPhase(phase(v)), v => ['jeune', 'pret', 'apogee', 'declin', 'inconnu'].indexOf(phase(v))],
+  fenetre: ['À boire', v => fenetre(v), v => garde(v)?.a ?? 9999],
   quantite: ['Qté', v => v.quantite, v => v.quantite, 'n'],
   note: ['Note', v => { const n = noteMoy(v); return n == null ? '—' : (Math.round(n * 10) / 10).toLocaleString('fr-FR') + '/20'; }, v => noteMoy(v) ?? -1, 'n'],
   prixAchat: ['Achat', v => v.prixAchat != null ? eur(v.prixAchat) : '—', v => v.prixAchat || 0, 'n'],
@@ -1396,16 +1455,28 @@ function bouteilleSvg(v) {
       <rect x="27.5" y="10" width="1.6" height="${bord ? 50 : 40}" rx=".8" fill="#fff" opacity=".2"/>
     </g></svg>`;
 }
+function blocProfil(v) {
+  if (!VXtente || !catPret) {   // données pas encore chargées : bloc rempli dès qu'elles arrivent
+    chargerDonnees().then(() => { const el = document.querySelector(`[data-profil="${CSS.escape(v.id)}"]`); if (el) el.outerHTML = blocProfil(v) || ''; });
+    return `<div class="f-bloc" data-profil="${esc(v.id)}"><h3>Profil et avis</h3><p class="muted">Chargement…</p></div>`; }
+  const prof = [v.degre ? String(v.degre).replace('.', ',') + ' %' : '', v.corps ? 'corps ' + CORPS[v.corps] : '', v.acidite ? 'acidité ' + ACIDITE[v.acidite] : ''].filter(Boolean).join(' · ');
+  const crit = blocCritiques(v, false) + blocReferentiel(v);
+  if (!prof && !v.accords && !v.noteCommu && !crit) return '';
+  return `<div class="f-bloc"><h3>Profil et avis</h3>${prof ? `<p style="margin:0 0 4px">${esc(prof)}</p>` : ''}${v.accords ? `<p style="margin:0 0 4px">Accords : ${esc(v.accords)}</p>` : ''}
+    ${v.noteCommu ? `<p style="margin:0 0 4px">★ ${String(v.noteCommu).replace('.', ',')}/5 <span class="muted">sur ${(+v.nbAvis || 0).toLocaleString('fr-FR')} avis d'amateurs (X-Wines, 2012-2021, tous millésimes)</span></p>` : ''}${crit}</div>`;
+}
 function friseGarde(v) {
-  if (!v.millesime) return '<p class="muted" style="margin:0">Vin non millésimé : à boire selon votre goût.</p>';
-  const g = garde(v), a = v.millesime, y = annee(), d0 = a + g.min, d1 = a + g.max, mid = d0 + (d1 - d0) / 2;
-  const deb = a, fin = Math.max(d1 + Math.max(2, Math.round((d1 - a) * .2)), y + 1), pc = x => (Math.max(deb, Math.min(fin, x)) - deb) / (fin - deb) * 100;
+  const g = garde(v);
+  if (!g) return `<p style="margin:0">Aucune fenêtre de dégustation publiée pour ce vin et ce millésime dans les données de l'appli.</p>`;
+  const y = annee(), mid = g.de + (g.a - g.de) / 2, deb = Math.min(v.millesime || g.de - 3, g.de - 1), fin = Math.max(g.a + Math.max(2, Math.round((g.a - deb) * .15)), y + 1);
+  const pc = x => (Math.max(deb, Math.min(fin, x)) - deb) / (fin - deb) * 100;
   const seg = (x0, x1, c) => x1 > x0 ? `<div class="seg ph-${c}" style="left:${pc(x0)}%;width:${pc(x1) - pc(x0)}%"></div>` : '';
-  const ans = [...new Set([a, d0, d1])].map(x => `<span class="an" style="left:${pc(x)}%">${x}</span>`).join('');
-  return `<div class="frise">${seg(deb, d0, 'jeune')}${seg(d0, mid, 'pret')}${seg(mid, d1, 'apogee')}${seg(d1, fin, 'declin')}
-      <div class="auj" style="left:${pc(y)}%" data-l="Aujourd'hui · ${y - a} ans"></div>${ans}</div>
+  const ans = [...new Set([v.millesime, g.de, g.a].filter(Boolean))].map(x => `<span class="an" style="left:${pc(x)}%">${x}</span>`).join('');
+  const src = g.src ? (g.lien ? `<a href="${esc(g.lien)}" target="_blank" rel="noopener">${esc(g.src)}</a>` : esc(g.src)) : 'saisie manuelle';
+  return `<div class="frise">${seg(deb, g.de, 'jeune')}${seg(g.de, mid, 'pret')}${seg(mid, g.a, 'apogee')}${seg(g.a, fin, 'declin')}
+      <div class="auj" style="left:${pc(y)}%" data-l="Aujourd'hui${v.millesime ? ' · ' + (y - v.millesime) + ' ans' : ''}"></div>${ans}</div>
     <div class="f-leg"><span><i style="background:#b9cde6"></i>Trop jeune</span><span><i style="background:#a9d4a9"></i>Prêt à boire</span><span><i style="background:#f2c46d"></i>Apogée</span><span><i style="background:#e9a5a5"></i>À boire vite</span>
-      <span style="margin-left:auto">Estimation d'après ${esc(g.src)}</span></div>`;
+      <span style="margin-left:auto" class="f-src">Source : ${src}</span></div>`;
 }
 function sparkValeur(v) {
   const h = v.historiqueValeur.slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -1444,8 +1515,9 @@ function voirFiche(id) {
     ${(() => { const p = prixEstime(v);   // relevé mensuel des prix ; grisé quand une valeur saisie passe devant
       return p ? `<p class="f-estim${v.valeur != null ? ' muted' : ''}">Valeur estimée${v.valeur != null ? ' (non retenue, valeur saisie)' : ''} : ${ligneEstimation(p)}</p>` : '<p class="f-estim muted">Aucun relevé de prix pour ce vin.</p>'; })()}
     <div class="f-bloc"><h3>Fenêtre de dégustation</h3>${friseGarde(v)}</div>
+    ${blocProfil(v)}
     <div class="f-2col">
-      <div class="f-bloc"><h3>Le vin</h3>${infos.length ? `<dl class="f-infos">${infos.map(([k, x]) => `<dt>${k}</dt><dd>${esc(x)}</dd>`).join('')}</dl>` : '<p class="muted" style="margin:0">Aucun détail saisi.</p>'}</div>
+      <div class="f-bloc"><h3>Le vin</h3>${infos.length ? `<dl class="f-infos">${infos.map(([k, x]) => `<dt>${k}</dt><dd>${esc(x)}</dd>`).join('')}${v.lienWiki || v.lienSite ? `<dt>Sources</dt><dd>${[v.lienWiki && `<a href="${esc(v.lienWiki)}" target="_blank" rel="noopener">Wikipédia</a>`, v.lienSite && `<a href="${esc(v.lienSite)}" target="_blank" rel="noopener">site du domaine</a>`].filter(Boolean).join(' · ')}</dd>` : ''}</dl>` : '<p class="muted" style="margin:0">Aucun détail saisi.</p>'}</div>
       <div class="f-bloc"><h3>Dans la cave</h3>${Object.keys(parCase).length ? `<div class="f-emp">${Object.entries(parCase).map(([k, o]) => `<button data-fgo="${k}" title="Voir dans la cave">${esc(adresse(o.p, false))}${o.n > 1 ? ' ×' + o.n : ''}</button>`).join('')}</div>` : '<p class="muted" style="margin:0">Pas encore rangé.</p>'}
         ${nonRangees(v) ? `<p class="hint">${nonRangees(v)} bouteille(s) à ranger.</p>` : ''}</div>
     </div>
@@ -1498,8 +1570,8 @@ $('#dlgFiche').addEventListener('click', e => {
 $('#dlg').addEventListener('close', () => { if (retourFiche) { const id = retourFiche; retourFiche = null; if (vinById(id)) voirFiche(id); } });
 
 /* ---------- formulaire vin ---------- */
-const CHAMPS_NUM = ['millesime', 'gardeMin', 'gardeMax', 'quantite', 'prixAchat', 'valeur'];
-const CHAMPS = ['nom', 'domaine', 'appellation', 'region', 'pays', 'couleur', 'millesime', 'cepages', 'gardeMin', 'gardeMax', 'quantite', 'prixAchat', 'valeur', 'dateAchat', 'fournisseur', 'format', 'notes'];
+const CHAMPS_NUM = ['millesime', 'boireDe', 'boireJusque', 'degre', 'corps', 'acidite', 'noteCommu', 'nbAvis', 'quantite', 'prixAchat', 'valeur'];
+const CHAMPS = ['nom', 'domaine', 'appellation', 'region', 'pays', 'couleur', 'millesime', 'cepages', 'boireDe', 'boireJusque', 'gardeSource', 'gardeLien', 'lienWiki', 'lienSite', 'accords', 'degre', 'corps', 'acidite', 'noteCommu', 'nbAvis', 'quantite', 'prixAchat', 'valeur', 'dateAchat', 'fournisseur', 'format', 'notes'];
 const optCouleurs = Object.entries(COULEURS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
 $('#frm').couleur.innerHTML = optCouleurs;
 $('#fCouleur').innerHTML += optCouleurs;
@@ -1511,8 +1583,8 @@ function remplirSuggestions() {   // listes de suggestions tirées de votre cave
   const opts = a => uniq(a).map(s => `<option value="${esc(s)}">`).join('');
   $('#dl-nom').innerHTML = opts(etat.vins.map(v => v.nom));
   $('#dl-domaine').innerHTML = opts(etat.vins.map(v => v.domaine));
-  $('#dl-appellation').innerHTML = opts([...etat.vins.map(v => v.appellation), ...Object.keys(GARDE_APPELLATION)]);
-  $('#dl-region').innerHTML = opts([...etat.vins.map(v => v.region), ...Object.keys(GARDE_REGION)]);
+  $('#dl-appellation').innerHTML = opts([...etat.vins.map(v => v.appellation), ...CAT_APP.map(a => a.n)]);
+  $('#dl-region').innerHTML = opts([...etat.vins.map(v => v.region), ...CAT_APP.map(a => a.r)]);
   $('#dl-fournisseur').innerHTML = opts(etat.vins.map(v => v.fournisseur));
   $('#dl-cepages').innerHTML = opts([...etat.vins.flatMap(v => String(v.cepages || '').split(',')), ...CEPAGES]);
 }
@@ -1522,11 +1594,174 @@ function lireForm() {
   return d;
 }
 function majGardeHint() {
-  const d = lireForm(), g = garde(d);
-  $('#gardeHint').textContent = d.millesime
-    ? `À boire de ${d.millesime + g.min} à ${d.millesime + g.max} — estimé d'après ${g.src}. Les champs « Boire à partir de / avant » comptent en années après le millésime.`
-    : `Garde estimée : de ${g.min} à ${g.max} ans après le millésime, d'après ${g.src}.`;
+  // fenêtre trouvée automatiquement : montrée en grisé dans les deux champs, que l'on ne remplit que pour la remplacer
+  const d = lireForm(), g = garde(d), f = $('#frm'), auto = g && d.boireDe == null && d.boireJusque == null;
+  f.boireDe.placeholder = auto ? g.de : ''; f.boireJusque.placeholder = auto && !g.ouvert ? g.a : '';
+  $('#gardeHint').textContent = g ? `Fenêtre de dégustation : ${fenetre(d)}${g.src ? ', d’après ' + g.src : ' (saisie manuelle)'}.`
+    : d.millesime ? 'Aucune fenêtre de dégustation publiée pour ce vin et ce millésime dans les données de l’appli.' : '';
 }
+/* ---------- cuvées (X-Wines) et critiques (Wine Enthusiast) ---------- */
+var VX;   // vins.js, chargé à la demande (voir chargerFichier)
+let VXok = false, VXtente = false;   // VXtente : chargement fini, réussi ou non (hors ligne sans cache)
+function chargerVX() { return chargerFichier('vins.js').then(() => { VXtente = true; if (VXok || !VX) return; VXok = true; FCcache.clear(); FCdisque = {}; etat.vins.forEach(fenetreCritique); }); }   // toute la cave d'un coup : gardée pour les prochains lancements
+CHARGEURS.push(chargerVX);
+let VXcle = null, WEpar = null;
+function indexVX() {
+  if (!VXok || VXcle) return;
+  VXcle = VX.vins.map(w => norm(VX.dom[w[1]] + ' ' + w[0]));
+  WEpar = new Map(); VX.we.forEach((c, i) => { const k = norm(VX.dom[c[0]]); (WEpar.get(k) || WEpar.set(k, []).get(k)).push(i); });
+}
+const PAYS = c => { try { return new Intl.DisplayNames(['fr'], { type: 'region' }).of(c); } catch { return c; } };
+const CORPS = ['', 'très léger', 'léger', 'moyen', 'corsé', 'très corsé'], ACIDITE = ['', 'faible', 'moyenne', 'élevée'];
+function cuvee(i) { const w = VX.vins[i]; return { i, nom: w[0], dom: VX.dom[w[1]], coul: w[2], cep: w[3].map(x => VX.cep[x]), acc: w[4].map(x => VX.acc[x]),
+  degre: w[5], corps: w[6], acid: w[7], reg: VX.reg[w[8]], pays: w[9], app: w[10], site: VX.site[w[11]], vmin: w[12], vmax: w[13], note: w[14], nb: w[15] }; }
+function chercherCuvees(mots, max = 12) {
+  indexVX(); if (!VXcle) return [];
+  const r = []; for (let i = 0; i < VXcle.length; i++) { const k = VXcle[i]; if (mots.every(m => k.includes(m))) r.push(i); }
+  return r.sort((a, b) => (VX.vins[b][15] || 0) - (VX.vins[a][15] || 0)).slice(0, max).map(cuvee);
+}
+function critiquesDe(domaine, nom, millesime) {   // dégustations du domaine, les plus proches de la cuvée et du millésime d'abord
+  indexVX(); if (!WEpar || !domaine) return [];
+  let ids = WEpar.get(norm(domaine));
+  if (!ids) { const k = norm(domaine); for (const [kk, v] of WEpar) if (kk.length > 5 && (kk.includes(k) || k.includes(kk))) { ids = v; break; } }
+  if (!ids) return [];
+  const mots = norm(nom || '').split(' ').filter(m => m.length > 3 && !norm(domaine).includes(m));
+  return ids.map(i => { const c = VX.we[i]; return { mill: c[1], cuv: c[2], app: VX.reg[c[3]], cep: VX.cep[c[4]], pts: c[6], prix: c[7], critique: VX.crit[c[8]], de: c[9], a: c[10],
+      proche: mots.filter(m => norm(c[2] + ' ' + VX.reg[c[3]]).includes(m)).length }; })
+    .sort((x, y) => (y.mill === +millesime) - (x.mill === +millesime) || y.proche - x.proche || (y.mill || 0) - (x.mill || 0));
+}
+function texteCritique(c) {
+  const f = c.de || c.a ? ` · à boire ${c.de ? 'à partir de ' + c.de : ''}${c.de && c.a ? ' ' : ''}${c.a ? "jusqu'à " + c.a : ''}` : '';
+  return `${c.mill || 'NM'}${c.cuv ? ' ' + c.cuv : ''} · ${c.pts}/100 · ${c.critique}${f}`;
+}
+const FCcache = new Map(), FC_CLE = 'maCave.fenetresCritiques';
+// Fenêtres déjà calculées, gardées sur l'appareil : au lancement, les listes n'ont pas besoin de vins.js. Recalculées à chaque chargement de vins.js.
+let FCdisque = (() => { try { return JSON.parse(localStorage.getItem(FC_CLE)) || {}; } catch { return {}; } })(), FCsauve = 0, FCattente = null;
+function noterFC(k, x) { FCdisque[k] = x; clearTimeout(FCsauve); FCsauve = setTimeout(() => { try { localStorage.setItem(FC_CLE, JSON.stringify(FCdisque)); } catch {} }, 500); }
+function fenetreCritique(v) {   // fenêtre citée pour CE millésime, et pour cette cuvée (ou la seule cuvée du domaine dégustée cette année-là)
+  if (!v.domaine || !v.millesime) return null;
+  const k = norm(v.domaine) + '|' + norm(v.nom) + '|' + v.millesime;
+  if (!VXok) { if (k in FCdisque) return FCdisque[k];   // vin jamais calculé (nouveau, ou venu d'un autre appareil) : vins.js en arrière-plan, puis réaffichage
+    FCattente ??= chargerVX().then(() => { if (VXok) rendre(); }); return null; }
+  if (!FCcache.has(k)) {
+    // 1) fenêtre préparée (gardes.csv : fiche du producteur ou critique, relevée pour ce vin et ce millésime)
+    const nd = norm(v.domaine), nn = norm(v.nom || '');
+    const p = (VX.gp || []).find(g => g[2] === +v.millesime && norm(g[0]) === nd && (!g[1] || nn.includes(norm(g[1]))));
+    if (p) { FCcache.set(k, { de: p[3], a: p[4], src: p[5], lien: p[6] }); noterFC(k, FCcache.get(k)); return FCcache.get(k); }
+    // 2) fenêtre citée par Wine Enthusiast
+    const meme = critiquesDe(v.domaine, v.nom, v.millesime).filter(c => c.mill === +v.millesime), seule = new Set(meme.map(c => norm(c.cuv))).size === 1;
+    const c = meme.find(c => (c.de || c.a) && (c.proche > 0 || seule));
+    FCcache.set(k, c ? { de: c.de, a: c.a, src: `Wine Enthusiast, ${c.critique} (${c.pts}/100, millésime ${c.mill}${c.cuv ? ', ' + c.cuv : ''})` } : null);
+    noterFC(k, FCcache.get(k));
+  }
+  return FCcache.get(k);
+}
+function blocCritiques(v) {   // pour le formulaire et la fiche
+  const cs = critiquesDe(v.domaine, v.nom, v.millesime); if (!cs.length) return '';
+  const meme = cs.filter(c => c.mill === +v.millesime), aff = (meme.length ? meme : cs).slice(0, 6);
+  return `<div class="crit"><b>Wine Enthusiast</b> <span class="muted">(${cs.length} dégustation${cs.length > 1 ? 's' : ''} du domaine${meme.length ? ', dont ' + meme.length + ' de ce millésime' : v.millesime ? ', aucune de ce millésime' : ''})</span>
+    ${aff.map(c => `<div>${esc(texteCritique(c))}</div>`).join('')}</div>`;
+}
+/* ---------- catalogue ---------- */
+const COUL_CAT = { rouge: 'rouge', blanc: 'blanc', rose: 'rose', effervescent: 'effervescent', liquoreux: 'liquoreux' };
+let catPret = false;   // catalogue.js chargé (ou échoué : catalogue vide)
+function chargerCatalogue() { return chargerFichier('catalogue.js').then(() => { if (catPret) return; catPret = true;
+  CAT_APP ||= []; CAT_DOM ||= []; CAT_COM ||= [];
+  for (const d of CAT_DOM) { d.p ??= 'France';   // pays omis dans le fichier quand c'est la France
+    if (d.c != null && !d.a && CAT_COM[d.c]) d.a = CAT_COM[d.c].map(i => CAT_APP[i].n); } }); }   // appellations possibles de la commune (partagées)
+CHARGEURS.push(chargerCatalogue);
+const paysApp = a => { try { return new Intl.DisplayNames(['fr'], { type: 'region' }).of(a.y); } catch { return a.y; } };   // appellation hors France (registre UE eAmbrosia)
+function blocReferentiel(v) {   // ce que les sources disent du domaine (classement, HVE, bio) et de l'appellation (cépages autorisés)
+  let h = '';
+  const d = v.domaine && CAT_DOM.find(x => norm(x.n) === norm(v.domaine));
+  if (d && (d.cl || d.src === 'HVE')) h += `<div class="crit"><b>${esc(d.n)}</b>${(d.cl || []).map(c => `<div>${esc(c)} <span class="muted">(Wikipédia)</span></div>`).join('')}`
+    + (d.src === 'HVE' ? `<div>Exploitation certifiée Haute Valeur Environnementale${d.bio ? ', engagée en agriculture biologique' : ''} <span class="muted">(annuaire HVE du ministère de l'Agriculture${d.bio ? ', Agence Bio' : ''})</span></div>` : '') + '</div>';
+  const a = v.appellation && CAT_APP.find(x => norm(x.n) === norm(v.appellation));
+  if (a && a.ca) h += `<div class="crit"><b>Cépages autorisés en ${esc(a.n)}</b> <span class="muted">(cahier des charges, état 2021 · Candiago et al. 2022, CC0)</span>`
+    + [['N', 'noirs'], ['B', 'blancs'], ['G', 'gris ou roses']].filter(([k]) => a.ca[k]).map(([k, t]) => `<div><span class="muted">${t} :</span> ${esc(a.ca[k].join(', '))}</div>`).join('') + '</div>';
+  return h;
+}
+const SRC_DOM = { 'Wikipédia': 'sa fiche Wikipédia', 'Wikidata': 'Wikidata', 'HVE': "l'annuaire HVE du ministère de l'Agriculture", 'Classement': 'la liste du classement (Wikipédia)', 'SIRENE': 'le répertoire SIRENE (INSEE)' };
+let catListe = [];
+function rCatalogue() {
+  const q = norm($('#catQ').value), el = $('#catRes');
+  if (q.length < 2) { el.innerHTML = ''; catListe = []; return; }
+  const mots = q.split(/\s+/), ok = t => { const n = norm(t); return mots.every(m => n.includes(m)); };
+  const score = t => norm(t).startsWith(q) ? 0 : 1;
+  const riche = d => (d.src === 'Wikipédia' ? 2 : 0) + (d.cep ? 1 : 0) + (d.a ? 1 : 0);
+  const mes = []; const vus = new Set();
+  for (const v of etat.vins) { const cle = norm([v.nom, v.domaine, v.appellation].join('|')); if (vus.has(cle)) continue;
+    if (ok([v.nom, v.domaine, v.appellation, v.region].join(' '))) { vus.add(cle); mes.push({ t: 'vin', v, lib: nomCourt(v), sous: [v.domaine, v.appellation, v.region].filter(Boolean).join(' · '), src: 'Mes vins' }); } }
+  const doms = CAT_DOM.filter(d => { const k = d._k ??= norm(d.n + ' ' + (d.l || '')); return mots.every(m => k.includes(m)); }).sort((a, b) => riche(b) - riche(a) || score(a.n) - score(b.n)).slice(0, 12)
+    .map(d => ({ t: 'dom', d, lib: d.n, sous: [d.l, d.r, d.p !== 'France' ? d.p : '', d.cep ? d.cep.t.slice(0, 4).join(', ') : '', d.cl ? d.cl[0] : '', d.src === 'HVE' ? 'certifiée HVE' : '', d.coop ? 'coopérative' : '', d.bio ? 'engagée en bio' : ''].filter(Boolean).join(' · '), src: 'Domaine · ' + d.src }));
+  const apps = CAT_APP.filter(a => ok(a.n)).sort((a, b) => score(a.n) - score(b.n) || a.n.length - b.n.length).slice(0, 12)
+    .map(a => ({ t: 'app', a, lib: a.n, sous: [a.y ? paysApp(a) : '', a.r, a.s, a.c.map(c => COULEURS[c]).join(', ')].filter(Boolean).join(' · '), src: 'Appellation · ' + (a.y ? 'registre UE' : 'INAO') }));
+  const cuvs = chercherCuvees(mots).map(c => ({ t: 'cuv', c, lib: c.nom === c.dom ? c.dom : c.dom + ' — ' + c.nom,
+    sous: [c.app || c.reg, c.pays !== 'FR' ? PAYS(c.pays) : '', c.cep.slice(0, 4).join(', '), c.note ? '★ ' + String(c.note).replace('.', ',') + '/5 (' + c.nb.toLocaleString('fr-FR') + ' avis)' : ''].filter(Boolean).join(' · '),
+    src: 'Cuvée · X-Wines', coul: c.coul }));
+  catListe = [...mes.slice(0, 8), ...cuvs, ...doms, ...apps];
+  el.innerHTML = catListe.map((x, i) => `<button type="button" data-cat="${i}">${x.t === 'vin' ? dot(x.v.couleur) : x.t === 'cuv' ? dot(x.coul) : ''}<span><b>${esc(x.lib)}</b>${x.sous ? `<br><span class="muted" style="font-size:12px">${esc(x.sous)}</span>` : ''}</span><span class="src">${x.src}</span></button>`).join('')
+    + (catPret ? '' : '<p class="muted" style="font-size:12px;margin:4px 0">Chargement du catalogue…</p>')
+    + `<button type="button" class="creer" data-cat="creer">＋ Créer une nouvelle référence « ${esc($('#catQ').value.trim())} »</button>`;
+}
+function appliquerApp(f, nomApp) {   // appellation officielle : région et couleur si l'appellation n'en a qu'une
+  const a = CAT_APP.find(x => norm(x.n) === norm(nomApp)); if (!a) return;
+  f.appellation.value = a.n; f.region.value = a.r || f.region.value; if (a.y) f.pays.value = paysApp(a); else if (!f.pays.value) f.pays.value = 'France';
+  if (a.c.length === 1 && COUL_CAT[a.c[0]]) f.couleur.value = COUL_CAT[a.c[0]];
+}
+let catSel = null, cepAuto = '';
+function cepagesDe(d, couleur) { const c = d.cep; if (!c) return ''; return (couleur === 'rouge' && c.r.length ? c.r : couleur === 'blanc' && c.b.length ? c.b : c.t).join(', '); }
+function ligneCle(f) {   // à la création, seulement l'essentiel (Félix, 20/12/2026) : couleur, note, cépage majoritaire, région ; le reste est dans la fiche
+  const n = f.noteCommu && f.noteCommu.value;
+  return `<div class="muted" style="font-size:13px;margin-top:2px">${[COULEURS[f.couleur.value], n ? '★ ' + String(n).replace('.', ',') + '/5' : '', f.cepages.value.split(',')[0].trim(), f.region.value].filter(Boolean).map(esc).join(' · ')}</div>`;
+}
+function rChoix() {   // appellations à choisir ; critiques, profil et référentiel : seulement dans la fiche (Félix, 20/12/2026)
+  const el = $('#catChoix'), d = catSel, f = $('#frm');
+  if (!d) { el.hidden = true; return; }
+  if (d.cuv) { const c = d.cuv; el.hidden = false; el.innerHTML = `<b>${esc(c.dom)} — ${esc(c.nom)}</b>` + ligneCle(f); return; }
+  const aps = d.a || [];
+  el.hidden = false;
+  el.innerHTML = `<b>${esc(d.n)}</b>` + ligneCle(f)
+    + (aps.length > 1 ? `<div style="margin-top:6px"><span class="muted" style="font-size:12px">${d.ac ? 'Appellations du domaine' : 'Appellations possibles à ' + esc(d.l) + ' (INAO)'} :</span><br>${aps.map(a => `<button type="button" class="small ${norm(f.appellation.value) === norm(a) ? 'primary' : ''}" data-app="${esc(a)}">${esc(a)}</button>`).join(' ')}</div>` : '')
+;
+}
+function choisirCatalogue(k) {
+  const f = $('#frm'); catSel = null;
+  if (k === 'creer') { if (!f.nom.value) f.nom.value = $('#catQ').value.trim(); }
+  else { const x = catListe[+k];
+    if (x.t === 'vin') ['nom', 'domaine', 'appellation', 'region', 'pays', 'couleur', 'cepages', 'format', 'fournisseur', 'lienWiki', 'lienSite'].forEach(c => { if (x.v[c] != null && x.v[c] !== '') f[c].value = x.v[c]; });
+    if (x.t === 'dom') { const d = catSel = x.d;
+      f.domaine.value = d.n; f.nom.value = d.n; f.pays.value = d.p || f.pays.value;
+      if (d.r) f.region.value = d.r;
+      f.appellation.value = ''; if (d.a && d.a.length === 1) appliquerApp(f, d.a[0]);   // plusieurs appellations : l'utilisateur choisit
+      if (d.r) f.region.value = d.r;
+      if (d.cep && d.cep.b.length && !d.cep.r.length) f.couleur.value = 'blanc';
+      cepAuto = f.cepages.value = cepagesDe(d, f.couleur.value);
+      f.lienWiki.value = d.w || ''; f.lienSite.value = d.site || ''; }
+    if (x.t === 'app') appliquerApp(f, x.a.n);
+    if (x.t === 'cuv') { const c = x.c;
+      const gen = c.app && norm(c.nom).startsWith(norm(c.app));   // « Pauillac (Grand Cru Classé) » : le vin porte le nom du château
+      f.nom.value = gen ? c.dom : c.nom; f.domaine.value = c.dom; f.pays.value = PAYS(c.pays); f.couleur.value = c.coul in COULEURS ? c.coul : 'autre';
+      f.appellation.value = ''; f.region.value = c.reg || ''; if (c.app) appliquerApp(f, c.app); if (c.reg) f.region.value = c.reg;
+      f.cepages.value = c.cep.join(', '); f.lienSite.value = c.site || ''; f.accords.value = c.acc.join(' · ');
+      f.degre.value = c.degre ?? ''; f.corps.value = c.corps || ''; f.acidite.value = c.acid || ''; f.noteCommu.value = c.note ?? ''; f.nbAvis.value = c.nb || '';
+      const d = CAT_DOM.find(d => norm(d.n) === norm(c.dom));
+      if (d) { f.lienWiki.value = d.w || ''; if (!f.lienSite.value) f.lienSite.value = d.site || '';
+        const cw = cepagesDe(d, f.couleur.value); if (cw && cw.split(',').length > c.cep.length) f.cepages.value = cw; }   // encépagement Wikipédia plus complet
+      catSel = { n: c.dom, src: 'X-Wines', site: f.lienSite.value, w: f.lienWiki.value, cuv: c }; }
+  }
+  $('#catQ').value = ''; $('#catRes').innerHTML = ''; rChoix(); majGardeHint();
+  f.millesime.focus();
+}
+function majChoix(e) { if (['domaine', 'nom', 'appellation', 'couleur', 'region', 'cepages'].includes(e.target.name)) rChoix();
+  if (['boireDe', 'boireJusque'].includes(e.target.name)) { const f = $('#frm'); f.gardeSource.value = ''; f.gardeLien.value = ''; majGardeHint(); }   // années tapées à la main : « saisie manuelle »
+}
+$('#catChoix').addEventListener('click', e => { const b = e.target.closest('[data-app]'); if (!b) return; const f = $('#frm'); appliquerApp(f, b.dataset.app); if (catSel?.r) f.region.value = catSel.r; rChoix(); majGardeHint(); });
+$('#frm').addEventListener('change', e => { if (e.target.name === 'couleur' && catSel && $('#frm').cepages.value === cepAuto) cepAuto = $('#frm').cepages.value = cepagesDe(catSel, e.target.value); });
+$('#catQ').addEventListener('input', rCatalogue);
+$('#frm').addEventListener('input', majChoix);
+$('#catQ').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#catRes button'); if (b) choisirCatalogue(b.dataset.cat); } });
+$('#catRes').addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) choisirCatalogue(b.dataset.cat); });
 function ouvrirForm(id, dupliquer) {
   remplirSuggestions();
   editId = dupliquer ? null : id;
@@ -1537,8 +1772,13 @@ function ouvrirForm(id, dupliquer) {
   formAjout = !id; photoTmp = v.photo || null; montrerPhoto();
   $('#dlgTitre').textContent = dupliquer ? 'Dupliquer : nouveau millésime ou nouvel achat' : id ? 'Modifier : ' + nomCourt(v) : 'Ajouter un vin';
   $('#dlgHisto').innerHTML = editId ? histoVin(v) : '';
+  $('#catBloc').hidden = !!editId || !!dupliquer; $('#catQ').value = ''; $('#catRes').innerHTML = ''; catSel = null; $('#catChoix').hidden = true;
+  setTimeout(rChoix);
+  $('#frm').querySelectorAll('input').forEach(i => i.setAttribute('autocomplete', 'off'));
   majGardeHint();
   $('#dlg').showModal();
+  if (!editId && !dupliquer) $('#catQ').focus();
+  chargerDonnees().then(() => { remplirSuggestions(); if ($('#dlg').open && $('#catQ').value.trim()) rCatalogue(); majGardeHint(); });
   if (dupliquer) f.millesime.focus();
 }
 function histoVin(v) {
@@ -1553,8 +1793,9 @@ $('#frm').addEventListener('input', e => {
   majGardeHint();
   const f = $('#frm');
   if (e.target.name === 'appellation') {   // pré-remplissage depuis l'appellation
-    const a = e.target.value.trim(), connu = etat.vins.find(v => v.appellation && norm(v.appellation) === norm(a)), t = GARDE_APPELLATION[chercheAppellation(a)];
+    const a = e.target.value.trim(), connu = etat.vins.find(v => v.appellation && norm(v.appellation) === norm(a)), t = null;
     if (connu) { if (!f.region.value) f.region.value = connu.region || ''; f.couleur.value = connu.couleur; if (!f.cepages.value) f.cepages.value = connu.cepages || ''; }
+    else if (CAT_APP.some(x => norm(x.n) === norm(a))) appliquerApp(f, a);
     else if (t) { if (!f.region.value) f.region.value = t.r; const cs = Object.keys(t).filter(k => k !== 'r'); if (cs.length === 1) f.couleur.value = cs[0]; }
     majGardeHint();
   }
@@ -1615,7 +1856,7 @@ function rCave() {
   const occ = occIndex(), rech = rechercheCave(occ);
   $('#bandeau').innerHTML = deplacement ? `<div class="bandeau">Déplacement de <b>${esc(nomCourt(vinById(deplacement.vin)))}</b> depuis <span class="code">${esc(adresse(deplacement.p))}</span> : ouvrez la case de destination puis « Déposer ici ». <button class="small" id="annulDep">Annuler</button></div>` : '';
   if (deplacement) $('#annulDep').onclick = () => { deplacement = null; rCave(); };
-  const en3D = webglOk() && (etat.reglages.vueCave !== 'plan' || !!rayOuvert);
+  const en3D = webglOk() && (!modeImplant || etat.reglages.vueCave !== 'plan' || !!rayOuvert);
   $('#modesCave').hidden = !webglOk();
   document.querySelectorAll('#modesCave button').forEach(b => b.classList.toggle('on', b.dataset.mode === (en3D ? '3d' : 'plan')));
   if (en3D || (webglOk() && document.body.classList.contains('salle-frigo'))) r3d(occ, rech); else if (rayOuvert) rRayon(occ, rech); else rSol(occ, rech);
@@ -1692,7 +1933,7 @@ function rechercheCave(occ) {
   // adresse ?
   const qc = q.replace(/\s+/g, '');
   for (const r of etat.rayonnages) for (const c of casesDe(r)) {
-    if (norm(codeCase(r, c.face, c.col, c.niv)) === qc || norm(`${r.code}-${c.face}-C${c.col}-N${c.niv}`) === qc) { cases.add(ck(r.id, c.face, c.col, c.niv)); rays.add(r.id); }
+    if (norm(codeCase(r, c.face, c.col, c.niv)) === qc || norm(`${r.code}-${c.face}-C${c.col}-N${c.niv}`) === qc || (r.faces < 2 || c.face === 'A') && norm(`${r.code}-${nomCase(r, c.col, c.niv)}`) === qc) { cases.add(ck(r.id, c.face, c.col, c.niv)); rays.add(r.id); }
   }
   if (!cases.size) for (const v of etat.vins) if (v.quantite > 0 && texte(v).includes(q)) {
     vins.push(v); v.positions.forEach(p => { cases.add(ck(p.ray, p.face, p.col, p.niv)); rays.add(p.ray); });
@@ -1779,12 +2020,12 @@ let dernierClic = { id: null, t: 0 };
 function rRayon(occ, rech) {
   const r = rayById(rayOuvert); if (!facesDe(r).includes(faceSel)) faceSel = 'A';
   let h = `<div class="row" style="margin-bottom:8px"><button id="retourSol">← Plan de la pièce</button><b style="font-size:17px">Rayonnage ${esc(r.code)}</b>
-    ${r.faces > 1 ? facesDe(r).map(f => `<button class="small ${f === faceSel ? 'primary' : ''}" data-face="${f}">Face ${f}</button>`).join('') : ''}
+    ${r.faces > 1 ? facesDe(r).map(f => `<button class="small ${f === faceSel ? 'primary' : ''}" data-face="${f}">${esc(nomCote(r, f))}</button>`).join('') : ''}
     <span class="muted">${occRay(r)}/${capaRay(r)} bouteilles</span></div><div class="elev"><table><tr><th></th>`;
-  for (let c = 1; c <= r.colonnes; c++) h += `<th>C${c}</th>`;
+  for (let c = 1; c <= r.colonnes; c++) h += `<th>${lettreCol(c)}</th>`;
   h += '</tr>';
   for (let niv = r.niveaux; niv >= 1; niv--) {
-    h += `<tr><th>N${niv}</th>`;
+    h += `<tr><th>${numNiv(r, niv)}</th>`;
     for (let col = 1; col <= r.colonnes; col++) {
       const k = ck(r.id, faceSel, col, niv), cfg = cfgCase(r, faceSel, col, niv), cont = occ.get(k) || [], cap = capa(cfg);
       const sel = compSel && compSel.face === faceSel && compSel.col === col && compSel.niv === niv;
@@ -1936,7 +2177,7 @@ function panneauCase0(el, occ) {
   const grp = {}; cont.forEach(o => (grp[o.v.id] ||= []).push(o.p));
   const vR = vinById(rangerVin);
   let h = `<h3><span class="code" style="font-size:15px">${esc(codeCase(r, face, col, niv))}</span></h3>
-    <p class="hint">Rayonnage ${esc(r.code)}${r.faces > 1 ? ' · face ' + face : ''} · colonne ${col} · niveau ${niv}<br>${TYPES_CASE[cfg.type]} · ${cont.length}/${cap} occupées</p>`;
+    <p class="hint">Rayonnage ${esc(r.code)}${r.faces > 1 ? ' · ' + esc(nomCote(r, face)) : ''} · colonne ${lettreCol(col)} · niveau ${numNiv(r, niv)} (en partant du haut)<br>${TYPES_CASE[cfg.type]} · ${cont.length}/${cap} occupées</p>`;
   if (deplacement) h += `<p><button class="primary" id="deposer" ${lib.length ? '' : 'disabled'}>Déposer ici</button> ${lib.length ? '' : '<span class="muted">case pleine</span>'}</p>`;
   h += Object.entries(grp).map(([id, ps]) => { const v = vinById(id);
     return `<div style="margin:8px 0">${dot(v.couleur)}${lienVin(v)} ×${ps.length} ${tagPhase(phase(v))}
@@ -2540,8 +2781,8 @@ function surligner3D(rech) {
   }
   // repères des colonnes et des niveaux de la face ouverte
   const s = etat.salles.find(x => x.id === r.salle), g = geoRay(r), M = matRay(r, s), n = g.n(faceSel), h = Math.min(.07, g.cw * .45);
-  for (let c = 1; c <= r.colonnes; c++) { const e = etiquette3D('C' + c, h); e.position.copy(new T.Vector3(g.cx(faceSel, c), g.H + .06, g.fz(faceSel) + n * .03).applyMatrix4(M)); grp.add(e); }
-  for (let v = 1; v <= r.niveaux; v++) { const e = etiquette3D('N' + v, Math.min(.07, g.ch * .45)); e.position.copy(new T.Vector3(n * (-g.L / 2 - .1), g.yb(v) + g.ch / 2, g.fz(faceSel) + n * .03).applyMatrix4(M)); grp.add(e); }
+  for (let c = 1; c <= r.colonnes; c++) { const e = etiquette3D(lettreCol(c), h); e.position.copy(new T.Vector3(g.cx(faceSel, c), g.H + .06, g.fz(faceSel) + n * .03).applyMatrix4(M)); grp.add(e); }
+  for (let v = 1; v <= r.niveaux; v++) { const e = etiquette3D(String(numNiv(r, v)), Math.min(.07, g.ch * .45)); e.position.copy(new T.Vector3(n * (-g.L / 2 - .1), g.yb(v) + g.ch / 2, g.fz(faceSel) + n * .03).applyMatrix4(M)); grp.add(e); }
 }
 
 /* ---------- caméra ---------- */
@@ -2734,8 +2975,8 @@ function r3d(occ, rech) {
   const sig = signature3D(); if (sig !== G3.sig) { G3.sig = sig; construire3D(); }
   surligner3D(rech);
   const r = rayOuvert && rayById(rayOuvert);
-  $('#v3titre').textContent = r ? `Rayonnage ${r.code}${r.faces > 1 ? ' · face ' + faceSel : ''} · ${STYLES[r.style]?.nom || ''}` : etat.salles.find(s => s.id === salleSel).nom;
-  $('#v3faces').innerHTML = r && r.faces > 1 ? ['A', 'B'].map(f => `<button class="small ${f === faceSel ? 'on' : ''}" data-v3face="${f}">Face ${f}</button>`).join(' ') : '';
+  $('#v3titre').textContent = r ? `Rayonnage ${r.code}${r.faces > 1 ? ' · ' + nomCote(r, faceSel) : ''} · ${STYLES[r.style]?.nom || ''}` : etat.salles.find(s => s.id === salleSel).nom;
+  $('#v3faces').innerHTML = r && r.faces > 1 ? ['A', 'B'].map(f => `<button class="small ${f === faceSel ? 'on' : ''}" data-v3face="${f}">${esc(nomCote(r, f))}</button>`).join(' ') : '';
   $('#v3anim').value = etat.reglages.anim;
   // téléphone : la case choisie vient au centre, de près (Félix, 20/12/2026 : « on ne sait pas où on regarde »)
   const cel = r && compSel && matchMedia('(max-width: 640px)').matches && !document.body.classList.contains('implant') && G3.cellules.find(c => c.r === r && c.face === compSel.face && c.col === compSel.col && c.niv === compSel.niv);
@@ -2836,11 +3077,11 @@ async function etiquettes(rays) {
     h += `<div class="${i ? 'saut' : ''}"><div class="etq-titre">${esc(r.code)}</div>`;
     for (const face of facesDe(r)) {
       h += `<h2>Rayonnage ${esc(r.code)}${r.faces > 1 ? ' — face ' + face : ''}</h2>
-        <p>Colonnes : ${Array.from({ length: r.colonnes }, (_, c) => `<span class="etq-gros">C${c + 1}</span>`).join('')}</p>
-        <p>Niveaux : ${Array.from({ length: r.niveaux }, (_, n) => `<span class="etq-gros">N${n + 1}</span>`).join('')}</p><div class="etqs">`;
+        <p>Colonnes : ${Array.from({ length: r.colonnes }, (_, c) => `<span class="etq-gros">${lettreCol(c + 1)}</span>`).join('')}</p>
+        <p>Niveaux : ${Array.from({ length: r.niveaux }, (_, n) => `<span class="etq-gros">${n + 1}</span>`).join('')}</p><div class="etqs">`;
       for (let col = 1; col <= r.colonnes; col++) for (let niv = r.niveaux; niv >= 1; niv--) {
         const code = codeCase(r, face, col, niv);
-        h += `<div class="etq">${qrSvg(qr, code)}<div><b>${esc(code)}</b><br>Rayonnage ${esc(r.code)}${r.faces > 1 ? ' · face ' + face : ''}<br>Colonne ${col} · Niveau ${niv}</div></div>`;
+        h += `<div class="etq">${qrSvg(qr, code)}<div><b>${esc(code)}</b><br>Rayonnage ${esc(r.code)}${r.faces > 1 ? ' · ' + esc(nomCote(r, face)) : ''}<br>Colonne ${lettreCol(col)} · Niveau ${numNiv(r, niv)}</div></div>`;
       }
       h += '</div>';
     }
@@ -2909,7 +3150,7 @@ function rInv() {
   const cur = $('#invRay').value, rid = rs.some(r => r.id === cur) ? cur : rs[0].id, r = rayById(rid);
   $('#invRay').innerHTML = rs.map(x => `<option value="${x.id}" ${x.id === rid ? 'selected' : ''}>Rayonnage ${esc(x.code)}</option>`).join('');
   const fcur = $('#invFace').value, face = facesDe(r).includes(fcur) ? fcur : 'A';
-  $('#invFace').innerHTML = facesDe(r).map(f => `<option value="${f}" ${f === face ? 'selected' : ''}>Face ${f}</option>`).join('');
+  $('#invFace').innerHTML = facesDe(r).map(f => `<option value="${f}" ${f === face ? 'selected' : ''}>${esc(nomCote(r, f))}</option>`).join('');
   const occ = occIndex(), faites = etat.inventaire.faites;
   let total = 0, ok = 0; for (const x of etat.rayonnages) for (const c of casesDe(x)) { total++; if (faites[ck(x.id, c.face, c.col, c.niv)]) ok++; }
   $('#invProg').textContent = `${ok}/${total} cases vérifiées${etat.inventaire.debut ? ' depuis le ' + fmtDate(etat.inventaire.debut) : ''}`;
@@ -2968,7 +3209,7 @@ function rAccords() {
   const st = etat.vins.filter(v => v.quantite > 0);
   const vals = st.map(valeurU).sort((a, b) => a - b);
   const rang = x => vals.length > 1 ? vals.indexOf(x) / (vals.length - 1) : .5;   // 0 = la moins chère, 1 = la plus chère
-  const PH = { apogee: 1, pret: .85, declin: .6, jeune: .3 };
+  const PH = { apogee: 1, pret: .85, declin: .6, jeune: .3, inconnu: .7 };
   const reco = st.map(v => {
     if (!plat.c[v.couleur]) return null;
     const okRegion = (plat.r || []).includes(v.region);
@@ -3038,7 +3279,7 @@ $('#impJson').onchange = async e => {
   } catch { alert('Fichier JSON non reconnu.'); }
   e.target.value = '';
 };
-const CSV_COLS = ['nom', 'domaine', 'appellation', 'region', 'pays', 'couleur', 'millesime', 'cepages', 'gardeMin', 'gardeMax', 'quantite', 'prixAchat', 'valeur', 'dateAchat', 'fournisseur', 'format', 'notes'];
+const CSV_COLS = ['nom', 'domaine', 'appellation', 'region', 'pays', 'couleur', 'millesime', 'cepages', 'boireDe', 'boireJusque', 'gardeSource', 'gardeLien', 'quantite', 'prixAchat', 'valeur', 'dateAchat', 'fournisseur', 'format', 'notes'];
 const csvCell = x => { const s = String(x ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 $('#expCsv').onclick = () => telecharger(`ma-cave-${aujourdhui()}.csv`, '﻿' + [[...CSV_COLS, 'emplacements'].join(';'), ...etat.vins.map(v => [...CSV_COLS.map(c => {
   const x = v[c]; return csvCell(typeof x === 'number' ? String(x).replace('.', ',') : x); }), csvCell(v.positions.slice().sort(cmpRoute).map(p => adresse(p)).join(' | '))].join(';'))].join('\r\n'), 'text/csv');
@@ -3120,6 +3361,696 @@ $('#reset').onclick = () => { if (confirm('Effacer définitivement toute la cave
 
 majBadge();
 rendre();
+</script>
+<script>
+/* Reconnaissance d'étiquette, partie « recherche » : à partir du texte lu (OCR), retrouve le vin dans la base de l'appli
+   (domaines CAT_DOM, domaines et cuvées VX, appellations CAT_APP). Mieux vaut aucune réponse qu'une mauvaise :
+   - un domaine n'est candidat que si TOUS ses mots distinctifs sont lus sur l'étiquette (à une lettre près pour un mot de 5 à 7 lettres, deux au-delà) ;
+   - il n'est « sûr » que si un second indice le confirme (« Château / Domaine… » juste devant son nom, ou une de ses appellations lue aussi),
+     qu'aucun autre domaine confirmé n'est proche, et que la cuvée est identifiée (ou que le domaine n'a pas de cuvée connue). */
+var ETQ = (() => {
+  const nrm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^a-z0-9]+/g, ' ').trim();
+  // mots des étiquettes qui ne distinguent pas un domaine (formes juridiques, mentions, articles) ; les cépages s'y ajoutent à l'index
+  const MENTIONS = ('chateau chateaux domaine domaines clos mas maison maisons cave caves cellier celliers vignoble vignobles vigneron vigneronne vignerons '
+    + 'vin vins cuvee cuvees cru crus grand grande grands premier premiere classe classes mis bouteille bouteilles propriete proprietaire proprietaires '
+    + 'recoltant recoltante negociant appellation controlee protegee origine produit product produce france french red white rouge blanc blanche rose brut '
+    + 'sec doux reserve tradition traditionnelle methode vieilles vignes famille fils pere freres wine wines estate winery bodega bodegas tenuta cantina weingut '
+    + 'vinicola quinta herdade cooperative union saint sainte contient sulfites alcool alc vol').split(' ');
+  const VIDES = new Set([...MENTIONS, ...('de du des la le les l d et en sur sous a au aux earl scea gaec sca sarl sas ste soc societe civile exp sce gfa sc '
+    + 'the of and di del della y dom').split(' ')]);
+  const PREFIXES = new Set(['chateau', 'domaine', 'clos', 'mas', 'maison', 'cave', 'cellier', 'vignobles', 'cht']);
+  const PETITS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'et', 'en', 'sur', 'aux', 'a', 'au']);
+  const mots = s => nrm(s).split(' ').filter(m => m.length >= 3 && !VIDES.has(m) && !/^\d+$/.test(m));
+  const k = m => m.length >= 8 ? 2 : 1;   // lettres de différence tolérées
+
+  function lev(a, b, kk) {   // distance d'édition bornée (renvoie kk + 1 au-delà)
+    if (Math.abs(a.length - b.length) > kk) return kk + 1;
+    let p = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i]; let min = i;
+      for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (c[j] < min) min = c[j]; }
+      if (min > kk) return kk + 1; p = c;
+    }
+    return p[b.length];
+  }
+  console.assert(lev('vivonni', 'vivonne', 1) === 1 && lev('ioquefori', 'roquefort', 2) === 2 && lev('abc', 'xyz', 1) === 2, 'lev');
+
+  let G = null, VOC = null, APP = null, NOMAPP = null, VCLES = null;   // groupes de domaines (même nom distinctif), vocabulaire mot -> groupes, appellations
+  function indexer() {
+    if (G || !CAT_DOM.length) return;   // pas d'index tant que le catalogue n'est pas chargé, sinon il resterait vide
+    // cépages d'un seul mot (« Cave de Chardonnay » n'est pas lu sur « CHARDONNAY ») ; pas « franc » de « Cabernet franc » (Château Franc Mayne)
+    if (typeof VX !== 'undefined') VX.cep.forEach(c => { const m = nrm(c); if (m.length >= 4 && !m.includes(' ')) VIDES.add(m); });
+    G = []; VOC = new Map(); const parCle = new Map();
+    const groupe = nom => { const t = [...new Set(mots(nom))]; if (!t.length) return null; const cle = t.slice().sort().join(' ');
+      let g = parCle.get(cle); if (!g) { g = { cle, t, nom, cat: [], vx: [], cuv: [] }; parCle.set(cle, g); G.push(g); } return g; };
+    const CD = typeof CAT_DOM !== 'undefined' ? CAT_DOM : [];
+    CD.forEach((d, i) => { const g = groupe(d.n.replace(/"/g, '')); if (g) g.cat.push(i); });
+    if (typeof VX !== 'undefined') {
+      VX.dom.forEach((n, i) => { const g = groupe(n); if (g) { g.vx.push(i); g.nom = n; } });
+      const gdom = new Map(); G.forEach(g => g.vx.forEach(i => gdom.set(i, g)));
+      VX.vins.forEach((w, i) => { const g = gdom.get(w[1]); if (g) g.cuv.push(i); });
+    }
+    G.forEach((g, gi) => g.t.forEach(m => (VOC.get(m) || VOC.set(m, []).get(m)).push(gi)));
+    // appellations : chaque nom accepté par l'INAO (« Moulis ou Moulis-en-Médoc », « Côtes de Bourg, Bourg et Bourgeais ») ; NOMAPP : nom -> indice CAT_APP
+    APP = []; NOMAPP = new Map();
+    (typeof CAT_APP !== 'undefined' ? CAT_APP : []).forEach((a, i) => { NOMAPP.set(nrm(a.n), i);
+      a.n.split(/ ou |, /).flatMap((v, j, l) => l.length > 1 && a.n.includes(',') && j === l.length - 1 ? v.split(' et ') : [v]).forEach(v => {
+        const n = nrm(v), t = n.split(' ').filter(m => !PETITS.has(m)); if (t.length) { APP.push({ i, n, t }); NOMAPP.set(n, i); } }); });
+    VCLES = new Map(); for (const m of VOC.keys()) if (m.length >= 5) for (const c of clesDe(m)) (VCLES.get(c) || VCLES.set(c, []).get(c)).push(m);
+  }
+  function corroboreG(g, appsLues, apps) {   // une appellation du domaine (sa fiche ou ses cuvées) est lue elle aussi
+    const ok = n => { const i = NOMAPP.get(nrm(n)); return i != null && appsLues.has(i) && nrm(n).length >= 5; };
+    return g.cat.some(i => appsDe(CAT_DOM[i]).some(ok)) || g.cuv.some(i => VX.vins[i][10] && ok(VX.vins[i][10]))
+      || g.cuv.some(i => apps.some(a => a.n.length >= 5 && nrm(VX.vins[i][0]).includes(a.n)));
+  }
+  const appsDe = d => d.a || (d.c != null && typeof CAT_COM !== 'undefined' && CAT_COM[d.c] ? CAT_COM[d.c].map(i => CAT_APP[i].n) : []);
+
+  // texte lu -> mots dans l'ordre ; on y ajoute les paires de mots collées (« JANA SSE ») et le nom collé à « Château » (« ChâteauAnthonic »)
+  function lire(texte) {
+    const o = nrm(texte).split(' ').filter(Boolean);
+    const pos = new Map(), paires = new Set(), ajoute = (m, i) => { if (!pos.has(m)) pos.set(m, i); };
+    o.forEach((m, i) => { ajoute(m, i); for (const p of PREFIXES) if (m.length > p.length + 3 && m.startsWith(p)) ajoute(m.slice(p.length), i); });
+    o.forEach((m, i) => { const pm = m + (o[i + 1] || ''); if (i + 1 < o.length && pm.length <= 16 && !pos.has(pm)) { ajoute(pm, i); paires.add(pm); } });   // lues exactement seulement
+    // lecture approchée : seulement pour les mots qui ne sont pas une mention courante mal lue (« BOUTEITLE » n'est pas « Bouteiller »)
+    const cles = new Map(), flous = [...pos.keys()].filter(m => m.length >= 5 && !VIDES.has(m) && !paires.has(m) && !MENTIONS.some(v => v.length >= 5 && lev(m, v, k(v)) <= k(v)));
+    for (const m of flous) for (const c of clesDe(m)) (cles.get(c) || cles.set(c, []).get(c)).push(m);
+    return { o, pos, cles };
+  }
+  const clesDe = m => ['a' + m.slice(0, 2), 'z' + m.slice(-2), 'b' + m.slice(1, 4), 'y' + m.slice(-4, -1)];   // deux mots proches partagent presque toujours une de ces clés
+  function trouve(m, L, exclus) {   // qualité de lecture du mot m (1 exact, moins si une ou deux lettres diffèrent), et sa position
+    if (L.pos.has(m)) return { q: 1, p: L.pos.get(m), o: m };
+    if (m.length < 5) return null;
+    let best = null;
+    for (const o of new Set(clesDe(m).flatMap(c => L.cles.get(c) || []))) {
+      if (exclus.has(o)) continue;
+      const d = lev(m, o, k(m)); if (d <= k(m) && (!best || d < best.d)) best = { d, o };
+    }
+    return best ? { q: 1 - 0.15 * best.d, p: L.pos.get(best.o), o: best.o } : null;
+  }
+
+  const RARE = n => n <= 2 ? 1 : n <= 5 ? 0.85 : n <= 15 ? 0.7 : n <= 50 ? 0.5 : 0.3;
+  const S_MIN = 4.5, S_SUR = 5.5, ECART = 0.75;   // seuils, réglés sur le banc d'essai (essais/etiquette/banc)
+  function analyser(texte) {
+    indexer();
+    const L = lire(texte), memo = new Map();
+    let exclus = new Set();
+    const t = m => { if (!memo.has(m)) memo.set(m, trouve(m, L, exclus)); return memo.get(m); };
+    const lu = m => m.length < 3 || /^\d+$/.test(m) ? L.pos.has(m) : !!t(m);
+    // appellations lues en entier (les plus longues d'abord) ; leurs mots ne servent plus à lire un nom de domaine approché (« MUSCADET » n'est pas « Muscades »)
+    const apps = APP.filter(a => a.t.every(lu)).sort((x, y) => y.n.length - x.n.length);
+    const appsLues = new Set(apps.map(a => a.i)), motsApp = new Set(apps.flatMap(a => a.t));
+    exclus = new Set(apps.flatMap(a => a.t.map(m => t(m)?.o)).filter(Boolean)); memo.clear();
+    // domaines dont tous les mots distinctifs sont lus
+    const vus = new Set(), cands = [];
+    for (const m of VOC.keys()) { if (!t(m)) continue; for (const gi of VOC.get(m)) vus.add(gi); }
+    for (const gi of vus) {
+      const g = G[gi], r = g.t.map(t);
+      if (r.some(x => !x)) continue;
+      // rareté du nom : nombre de domaines dont le nom contient tous ces mots (« Gérard Bertrand » est rare, « Bertrand » seul ne l'est pas)
+      const n = g.t.map(m => new Set(VOC.get(m))).reduce((a, b) => new Set([...a].filter(x => b.has(x)))).size;
+      const score = Math.round(r.reduce((s, x, j) => s + x.q * Math.min(g.t[j].length, 10), 0) * RARE(n) * 10) / 10;
+      const p0 = Math.min(...r.map(x => x.p)), avant = L.o[p0 - 1], colle = PREFIXES.has([...PREFIXES].find(p => (L.o[p0] || '').startsWith(p) && L.o[p0].length > p.length + 3));
+      const prefixe1 = PREFIXES.has(avant) || colle, prefixe = prefixe1 || PREFIXES.has(L.o[p0 - 2]) || PREFIXES.has(L.o[p0 - 3]);
+      // second indice : une appellation du domaine (sa fiche ou ses cuvées) lue elle aussi
+      const corrobore = corroboreG(g, appsLues, apps);
+      // nom fait des seuls mots d'une appellation lue : « FAUGÈRES » n'est pas le Château Faugères, « CHÂTEAU … PAUILLAC » pas le Château Pauillac
+      if (g.t.every(m => motsApp.has(m))) continue;
+      cands.push({ g, score, prefixe, corrobore, n });
+    }
+    // un nom plus complet lu en entier passe devant le nom court qu'il contient (« Gérard Bertrand » devant « Bertrand »)
+    const garde = cands.filter(c => c.score >= S_MIN && !cands.some(d => d !== c && d.g.t.length > c.g.t.length && c.g.t.every(m => d.g.t.includes(m))));
+    garde.sort((a, b) => (b.prefixe || b.corrobore) - (a.prefixe || a.corrobore) || b.score - a.score);
+    // homonymes : un autre domaine dont un mot ne diffère que d'une ou deux lettres du mot lu, et dont une appellation est lue
+    // (« MALECOT » lu sur un Château Malescot de Margaux n'est pas sûrement le Vignoble Malecot)
+    const rivaux = c => { const r = new Set(); c.g.t.forEach(m => { const o = t(m).o;
+      for (const v of new Set(clesDe(o).flatMap(x => VCLES.get(x) || []))) if (v !== m && lev(v, o, k(v)) <= k(v)) VOC.get(v).forEach(gi => G[gi] !== c.g && r.add(G[gi])); });
+      return [...r].filter(g => corroboreG(g, appsLues, apps)); };
+    return { L, lu, t, apps, motsApp, cands: garde, rivaux, millesime: millesime(L.o) };
+  }
+  function millesime(o) {   // une seule année plausible lue (« 2 0 0 6 » compris), sinon rien
+    const an = new Date().getFullYear(), ans = new Set();
+    o.forEach((m, i) => { const c = /^\d$/.test(m) ? o.slice(i, i + 4).join('') : m; if (/^(19[4-9]\d|20[0-4]\d)$/.test(c) && +c <= an) ans.add(+c); });
+    return ans.size === 1 ? [...ans][0] : null;
+  }
+  const GENERIQUES = new Set([...PETITS, 'grand', 'grande', 'cru', 'crus', 'classe', 'premier', '1er', 'cuvee', 'rouge', 'blanc', 'rose', 'red', 'white', 'vin', 'aoc', 'aop', 'igp', 'brut']);
+  function cuvees(g, A) {   // cuvées du domaine, classées par mots lus (hors nom du domaine et mots génériques)
+    const dom = new Set(g.t);
+    return g.cuv.map(i => { const t = [...new Set(nrm(VX.vins[i][0]).split(' ').filter(m => !GENERIQUES.has(m) && !dom.has(m) && (m.length >= 3 || /^\d+$/.test(m))))];
+      const l = t.filter(m => A.L.pos.has(m)); return { i, t, l, tout: t.length > 0 && l.length === t.length, propres: l.filter(m => !A.motsApp.has(m)).length, nb: VX.vins[i][15] || 0,
+        long: nrm(VX.vins[i][0]).split(' ').length }; })
+      .sort((a, b) => b.tout - a.tout || b.l.length - a.l.length || b.nb - a.nb);
+  }
+  // cuvée identifiée : tous ses mots lus et plus précise que les autres, ou deux mots propres (hors appellation) lus que nulle autre n'a
+  function cuveeSure(cs) {
+    const [a, b] = cs; if (!a) return null;
+    if (a.tout && (!b || !b.tout || a.l.length > b.l.length)) return a;
+    // à égalité, le nom qui n'ajoute rien à l'appellation est le grand vin (« Puisseguin-Saint-Émilion » plutôt que « Les Laurets Puisseguin-Saint-Émilion »)
+    const ex = cs.filter(c => c.tout && c.l.length === a.l.length), court = Math.min(...ex.map(c => c.long));
+    if (a.tout && ex.filter(c => c.long === court).length === 1) return ex.find(c => c.long === court);
+    if (a.propres >= 2 && (!b || b.propres < a.propres)) return a;
+    return null;
+  }
+  // Résultat : { etat: 'sur' | 'choix' | 'aucun', choix: [{ t: 'cuv', i } | { t: 'dom', i } (indice CAT_DOM)], millesime }
+  const RANG_SRC = { 'Wikipédia': 0, 'Classement': 1, 'Wikidata': 2, 'HVE': 3, 'SIRENE': 4 };
+  const ficheDe = g => g.cat.length ? { t: 'dom', i: g.cat.slice().sort((a, b) => (RANG_SRC[CAT_DOM[a].src] ?? 5) - (RANG_SRC[CAT_DOM[b].src] ?? 5))[0] } : null;
+  function chercher(texte) {
+    indexer(); if (!G) return { etat: 'aucun', choix: [], millesime: null };   // catalogue absent : jamais de vin au hasard
+    const A = analyser(texte), res = { etat: 'aucun', choix: [], millesime: A.millesime, A };
+    const [b, s] = A.cands;
+    if (b) {
+      // confirmé : « Château… » devant le nom, une appellation du domaine lue, ou un nom de plusieurs mots rares lu en entier (« GÉRARD BERTRAND »)
+      const confirme = c => c.prefixe || c.corrobore || (c.g.t.length >= 2 && c.score >= 2 * S_SUR);
+      const meme = (x, y) => x.g.t.every(m => y.g.t.some(n => lev(m, n, k(m)) <= k(m)));   // variante d'écriture du même domaine (« L'Egise Clinet »)
+      const devant = !s || meme(s, b) || s.score < ECART * b.score || (b.corrobore && !s.corrobore && b.score >= s.score) || (!confirme(s) && s.score <= b.score);
+      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length);
+      const cs = cuvees(b.g, A), cv = cuveeSure(cs), f = ficheDe(b.g);
+      if (domSur && cv) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
+      if (domSur && !cs.length && f) return { ...res, etat: 'sur', choix: [f] };
+      if (domSur) return { ...res, etat: 'choix', choix: [...(f ? [f] : []), ...cs.slice(0, 5).map(c => ({ t: 'cuv', i: c.i }))] };
+      const items = g => { const cs = cuvees(g, A), f = ficheDe(g), cv = cuveeSure(cs); return cv ? [{ t: 'cuv', i: cv.i }] : [...(f ? [f] : []), ...cs.slice(0, f ? 1 : 2).map(x => ({ t: 'cuv', i: x.i }))]; };
+      res.etat = 'choix'; res.choix = [...A.cands.filter(c => confirme(c) && (c.corrobore || c.score >= S_SUR)).slice(0, 3).map(c => c.g), ...(confirme(b) && b.score >= S_SUR ? A.rivaux(b).slice(0, 2) : [])]
+        .flatMap(items).filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 6);
+      if (res.choix.length) return res;
+      res.etat = 'aucun';
+    }
+    // aucun domaine : une cuvée dont la marque est lue (« AIMERY » … « 1531 » pour Sieur d'Arques) ; seulement proposée
+    const marques = cuveesParMarque(A);
+    if (marques.length) return { ...res, etat: 'choix', choix: marques.slice(0, 4).map(i => ({ t: 'cuv', i })) };
+    return res;
+  }
+  let VCUV = null, APPMOTS = null;
+  function cuveesParMarque(A) {   // index paresseux des mots propres aux noms de cuvées (hors appellations, cépages, mots génériques)
+    if (typeof VX === 'undefined') return [];
+    if (!VCUV) { VCUV = new Map(); const motsApps = APPMOTS = new Set(APP.flatMap(a => a.t));
+      VX.vins.forEach((w, i) => { const dom = new Set(mots(VX.dom[w[1]])); new Set(nrm(w[0]).split(' ')).forEach(m => {
+        if (m.length >= 5 && !VIDES.has(m) && !GENERIQUES.has(m) && !motsApps.has(m) && !dom.has(m) && !/^\d+$/.test(m)) (VCUV.get(m) || VCUV.set(m, []).get(m)).push(i); }); }); }
+    const r = new Map();
+    for (const [m, is] of VCUV) { if (is.length > 30 || !A.L.pos.has(m)) continue;   // marque lue exactement, et assez rare
+      for (const i of is) { const t = nrm(VX.vins[i][0]).split(' ').filter(x => !GENERIQUES.has(x) && x.length >= 3 || /^\d{3,}$/.test(x));
+        const l = t.filter(A.lu), propres = l.filter(x => !A.motsApp.has(x) && !APPMOTS.has(x)).length;   // au moins deux mots lus hors appellation (« AIMERY » et « 1531 »)
+        if (propres >= 2) r.set(i, l.length / t.length + l.length); } }
+    return [...r].sort((a, b) => b[1] - a[1]).map(([i]) => i);
+  }
+  return { chercher, analyser, nrm, indexer, _G: () => G };
+})();
+/* Lecture du texte d'une photo, hors ligne, dans le navigateur : PaddleOCR PP-OCRv5 (Apache 2.0) exécuté par onnxruntime-web (MIT).
+   Détection des lignes de texte (modèle « det », carte de probabilité DB) puis reconnaissance de chaque ligne (modèle latin, décodage CTC).
+   Mêmes réglages que RapidOCR (seuil 0,3, boîtes 0,5, agrandissement 1,6). Fichiers dans ocr/ (voir ocr/LICENCES.txt). Banc d'essai : essais/etiquette. */
+var OCRP = (() => {
+  let det = null, rec = null, dict = null;
+  async function init(dossier) {   // dossier des fichiers : moteur onnxruntime, modèles et dictionnaire
+    if (det) return;
+    ort.env.wasm.wasmPaths = new URL(dossier, location.href).href; ort.env.wasm.numThreads = 1;   // un seul fil : GitHub Pages ne peut pas activer l'isolation cross-origin
+    const opt = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+    det = await ort.InferenceSession.create(dossier + 'det.onnx', opt);
+    rec = await ort.InferenceSession.create(dossier + 'rec.onnx', opt);
+    dict = ['', ...(await (await fetch(dossier + 'latin_dict.txt')).text()).split('\n'), ' '];   // 0 = blanc du CTC, puis les caractères, puis l'espace
+  }
+  // image (canvas) -> tenseur 1×3×h×w, ordre BGR comme à l'entraînement, normalisé (x/255 − 0,5)/0,5
+  function tenseur(src, sx, sy, sw, sh, w, h, largeur) {
+    const c = document.createElement('canvas'); c.width = largeur || w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, h);
+    x.drawImage(src, sx, sy, sw, sh, 0, 0, w, h);
+    const d = x.getImageData(0, 0, c.width, h).data, n = c.width * h, f = new Float32Array(3 * n);
+    for (let i = 0; i < n; i++) { f[i] = d[4 * i + 2] / 127.5 - 1; f[n + i] = d[4 * i + 1] / 127.5 - 1; f[2 * n + i] = d[4 * i] / 127.5 - 1; }
+    if (largeur) for (let i = 0; i < n; i++) if (i % c.width >= w) f[i] = f[n + i] = f[2 * n + i] = 0;   // marge à droite à zéro (comme PaddleOCR)
+    return new ort.Tensor('float32', f, [1, 3, h, c.width]);
+  }
+  async function lire(img, { cote = 960 } = {}) {
+    const W = img.naturalWidth || img.width, H = img.naturalHeight || img.height;
+    // 1) détection : plus grand côté ramené à `cote` (multiple de 32)
+    const r = cote / Math.max(W, H), dw = Math.max(32, Math.round(W * r / 32) * 32), dh = Math.max(32, Math.round(H * r / 32) * 32);
+    const out = (await det.run({ x: tenseur(img, 0, 0, W, H, dw, dh) })), p = out[Object.keys(out)[0]].data;
+    // carte binaire (seuil 0,3) légèrement dilatée, puis composantes connexes
+    const bin = new Uint8Array(dw * dh); for (let i = 0; i < p.length; i++) if (p[i] > 0.3) { bin[i] = 1; if (i % dw + 1 < dw) bin[i + 1] = 1; if (i + dw < bin.length) bin[i + dw] = 1; }
+    const vu = new Uint8Array(dw * dh), boites = [], pile = [];
+    for (let s = 0; s < bin.length; s++) {
+      if (!bin[s] || vu[s]) continue;
+      let x0 = dw, y0 = dh, x1 = 0, y1 = 0, somme = 0, nb = 0; pile.push(s); vu[s] = 1;
+      while (pile.length) { const i = pile.pop(), x = i % dw, y = (i - x) / dw;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; somme += p[i]; nb++;
+        for (const j of [i - 1, i + 1, i - dw, i + dw]) if (j >= 0 && j < bin.length && bin[j] && !vu[j] && Math.abs((j % dw) - x) <= 1) { vu[j] = 1; pile.push(j); } }
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      if (Math.min(bw, bh) < 3 || somme / nb < 0.5) continue;
+      const e = bw * bh * 1.6 / (2 * (bw + bh));   // agrandissement « unclip » de la boîte
+      boites.push({ x0: Math.max(0, (x0 - e) / dw * W), y0: Math.max(0, (y0 - e) / dh * H), x1: Math.min(W, (x1 + 1 + e) / dw * W), y1: Math.min(H, (y1 + 1 + e) / dh * H) });
+    }
+    boites.sort((a, b) => Math.abs(a.y0 - b.y0) < (a.y1 - a.y0) / 2 ? a.x0 - b.x0 : a.y0 - b.y0);
+    // 2) reconnaissance de chaque ligne : hauteur 48, largeur proportionnelle
+    const lignes = [];
+    for (const b of boites) {
+      const bw = b.x1 - b.x0, bh = b.y1 - b.y0; if (bh > bw * 1.5) continue;   // texte vertical : ignoré
+      const w = Math.min(1600, Math.max(16, Math.ceil(48 * bw / bh))), larg = Math.max(w, 320) ;
+      const o = await rec.run({ x: tenseur(img, b.x0, b.y0, bw, bh, w, 48, larg) }), t = o[Object.keys(o)[0]], [, T, C] = t.dims;
+      let s = '', prec = 0, conf = 0, nc = 0;
+      for (let k = 0; k < T; k++) { let m = 0, v = -1; for (let c = 0; c < C; c++) { const x = t.data[k * C + c]; if (x > v) { v = x; m = c; } }
+        if (m && m !== prec) { s += dict[m] || ''; conf += v; nc++; } prec = m; }
+      if (s.trim() && conf / nc >= 0.5) lignes.push(s.trim());
+    }
+    return lignes.join('\n');
+  }
+  return { init, lire };
+})();
+
+/* ---------- écran : « Ajouter un vin » → photo de l'étiquette → vin prérempli, liste à choisir, ou « aucune correspondance ».
+   Greffé par etiquette.py (bouton #etqIn dans #catBloc). Utilise les globales de l'appli : $, esc, dot, catListe, choisirCatalogue, cuvee, PAYS,
+   photoTmp, montrerPhoto, majGardeHint (lot ressources : catalogue.py / vins.py ; lot interface : photo du vin). */
+if (document.getElementById('etqIn')) (() => {
+  const DOSSIER = 'ocr/', msg = $('#etqMsg');
+  let millAttente = null, ortCharge = null;
+  const dire = (html, classe = '') => { msg.hidden = false; msg.className = 'etq-msg ' + classe; msg.innerHTML = html; };
+  const chargerImage = f => new Promise((ok, ko) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ko(new Error('image illisible')); img.src = URL.createObjectURL(f); });
+  const chargerOrt = () => ortCharge ??= new Promise((ok, ko) => { const s = document.createElement('script'); s.src = DOSSIER + 'ort.wasm.min.js';
+    s.onload = ok; s.onerror = () => { ortCharge = null; ko(new Error('moteur de lecture absent')); }; document.head.appendChild(s); });
+  function photoDuVin(img) {   // même réduction que le champ « Photo de l'étiquette » : 480 px, JPEG 0,7
+    const k = Math.min(1, 480 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); photoTmp = c.toDataURL('image/jpeg', .7); montrerPhoto();
+  }
+  function element(x) {   // même forme que les résultats de la recherche du catalogue (rCatalogue)
+    if (x.t === 'cuv') { const c = cuvee(x.i);
+      return { t: 'cuv', c, lib: c.nom === c.dom ? c.dom : c.dom + ' — ' + c.nom, src: 'Cuvée · X-Wines', coul: c.coul,
+        sous: [c.app || c.reg, c.pays !== 'FR' ? PAYS(c.pays) : '', c.cep.slice(0, 4).join(', ')].filter(Boolean).join(' · ') }; }
+    const d = CAT_DOM[x.i];
+    return { t: 'dom', d, lib: d.n, src: 'Domaine · ' + d.src, sous: [d.l, d.r, d.p !== 'France' ? d.p : ''].filter(Boolean).join(' · ') };
+  }
+  const texteLu = t => `<details class="etq-lu"><summary>Texte lu sur l'étiquette</summary><pre>${esc(t || '(rien)')}</pre></details>`;
+  $('#etqIn').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const frm = $('#frm'); millAttente = null; $('#catRes').innerHTML = '';
+    dire('Lecture de l’étiquette… <span class="muted">(quelques secondes, plus la première fois)</span>', 'attente');
+    let texte = '';
+    try {
+      const img = await chargerImage(f);
+      photoDuVin(img);
+      await new Promise(r => setTimeout(r, 30));   // laisser s'afficher le message avant le calcul
+      await chargerOrt(); await OCRP.init(DOSSIER);
+      texte = await OCRP.lire(img); URL.revokeObjectURL(img.src);
+    } catch (err) {
+      console.error(err);
+      return dire(`Lecture impossible (${esc(err.message || err)}). Saisissez le vin à la main.`, 'alerte');
+    }
+    if (typeof chargerDonnees === 'function') await chargerDonnees();   // catalogue.js et vins.js se chargent à l'ouverture du formulaire : la photo peut arriver avant
+    const r = ETQ.chercher(texte);
+    if (r.etat === 'sur') {
+      catListe = [element(r.choix[0])]; choisirCatalogue(0);
+      if (r.millesime) { frm.millesime.value = r.millesime; majGardeHint(); }
+      return dire(`Vin reconnu : <b>${esc(catListe[0].lib)}</b>${r.millesime ? ', millésime ' + r.millesime : ''}. Vérifiez les champs avant d’enregistrer.` + texteLu(texte), 'trouve');
+    }
+    if (r.etat === 'choix') {
+      millAttente = r.millesime;
+      catListe = r.choix.map(element);
+      $('#catRes').innerHTML = catListe.map((x, i) => `<button type="button" data-cat="${i}">${x.t === 'cuv' ? dot(x.coul) : ''}<span><b>${esc(x.lib)}</b>${x.sous ? `<br><span class="muted" style="font-size:12px">${esc(x.sous)}</span>` : ''}</span><span class="src">${x.src}</span></button>`).join('');
+      return dire('Plusieurs vins possibles : choisissez le bon ci-dessous. Si aucun ne correspond, saisissez le vin à la main.' + texteLu(texte), 'choix');
+    }
+    dire('Aucune correspondance trouvée dans la base : saisissez le vin à la main.' + texteLu(texte), 'alerte');
+  });
+  // un vin choisi dans la liste : on reprend le millésime lu (le gestionnaire du catalogue est passé avant)
+  $('#catRes').addEventListener('click', e => { if (!e.target.closest('[data-cat]')) return;
+    if (millAttente) { $('#frm').millesime.value = millAttente; majGardeHint(); }
+    millAttente = null; msg.hidden = true; });
+  $('#catQ').addEventListener('input', () => { millAttente = null; msg.hidden = true; });
+  $('#dlg').addEventListener('close', () => { millAttente = null; msg.hidden = true; });   // formulaire suivant : on repart de zéro
+})();
+</script>
+<script>
+window.CAVE_VERSION = "b\u00eata 2026-12-20 19:35";
+window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
+/* =====================================================================
+   SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
+   - Le service worker (sw.js) garde l'appli sur l'appareil et l'installe à chaque publication.
+   - Synchro : sauver() est enveloppé. Chaque vin, pièce, rayonnage, mouvement et texture est un document Firestore,
+     et le reste de `etat` (prélèvement, inventaire, réglages) va dans meta/etat. On n'envoie que les champs changés,
+     sous forme d'opérations qui se combinent : quantite → increment, listes d'objets (positions, historiqueValeur…) →
+     arrayUnion/arrayRemove. Deux personnes qui boivent chacune une bouteille du même vin hors ligne donnent bien −2.
+     Pour un même champ texte modifié des deux côtés, la dernière écriture arrivée au serveur gagne.
+   - Hors ligne : Firestore garde les écritures dans l'appareil (IndexedDB) et les envoie au retour du réseau.
+   Sans window.CAVE_SYNCHRO (fichier ouvert en local, config absente), l'appli marche comme avant, en localStorage.
+   ===================================================================== */
+(() => {
+const VERSION = window.CAVE_VERSION || 'locale';
+
+/* ---------- 0. erreurs relevées dans <head> (supports.py) : bandeau rouge, pour en faire une capture d'écran ---------- */
+window.montrerErreursCave = () => {
+  const l = window.ERREURS_CAVE || []; if (!l.length) return;
+  let b = document.getElementById('erreursCave');
+  if (!b) {
+    b = Object.assign(document.createElement('div'), { id: 'erreursCave', title: 'Toucher pour fermer' });
+    b.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:9999;background:#b00020;color:#fff;padding:10px 12px;border-radius:8px;font:13px/1.35 system-ui,sans-serif;white-space:pre-wrap;word-break:break-word';
+    b.onclick = () => b.remove(); document.body.appendChild(b);
+  }
+  b.textContent = 'Erreur de l\'appli (capture d\'écran pour Félix, toucher pour fermer)\nVersion ' + VERSION + ' · ' + (navigator.userAgent.match(/OS [\d_]+|Chrome\/\d+|Firefox\/\d+/) || [''])[0] + '\n' + [...new Set(l)].slice(0, 6).join('\n');
+};
+montrerErreursCave();
+
+/* ---------- 1. appli installable et mises à jour ---------- */
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  const avait = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg?.update().catch(() => {}); });
+  }).catch(e => console.warn('service worker :', e));
+  // Nouvelle version installée : JAMAIS de rechargement pendant l'usage (Félix, 20/12/2026 : « la navigation saute très souvent »).
+  // Elle s'applique au prochain lancement, ou quand l'appli revient après plus de 10 min en arrière-plan.
+  let prete = false, cachee = 0;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avait) prete = true; });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { cachee = Date.now(); return; }
+    if (prete && cachee && Date.now() - cachee > 10 * 60e3 && !document.querySelector('dialog[open]')) location.reload();
+  });
+  navigator.storage?.persist?.();
+}
+
+/* reprise de l'écran : après un rechargement (mise à jour, ou iOS qui a fermé l'appli en arrière-plan), on revient sur l'onglet quitté */
+const ECRAN = 'maCave.ecran';
+if (typeof aller === 'function') {
+  const allerBase = aller;
+  // détail de l'écran (pièce, case, fiche ouverte, point de vue 3D) : etatEcran/reprendreEcran, fournies par l'Interface
+  const memoriser = v => { try { localStorage.setItem(ECRAN, JSON.stringify({ v, o: typeof etatEcran === 'function' ? etatEcran() : null, t: Date.now() })); } catch {} };
+  aller = function (v) {   // remplace la fonction globale : les appels du script principal passent par ici
+    const r = allerBase.apply(this, arguments); memoriser(v); return r;
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) memoriser(vue); });   // iOS ferme l'appli en arrière-plan
+  addEventListener('pagehide', () => memoriser(vue));
+  try {
+    const e = JSON.parse(localStorage.getItem(ECRAN) || 'null');
+    if (e && typeof e.v === 'string' && Date.now() - e.t < 60 * 60e3) {   // moins d'une heure : c'est une reprise
+      if (e.v !== vue) allerBase(e.v);
+      if (e.o && typeof reprendreEcran === 'function') reprendreEcran(e.o);
+    }
+  } catch (err) { console.warn('reprise de l\'écran', err); }
+}
+
+/* ---------- 2. synchronisation ---------- */
+window.PRIX ||= {};   // { idDuVin: dernier relevé de prix } (rempli par la synchro, voir plus bas)
+const CFG = window.CAVE_SYNCHRO;
+if (!CFG || !CFG.firebase || !/^https?:$/.test(location.protocol)) return;
+
+const LISTES = ['vins', 'salles', 'rayonnages', 'mouvements'];   // tableaux d'objets avec id
+const CARTES = ['textures'];                                      // objets { id: … }
+const COLLS = [...LISTES, ...CARTES, 'meta'];
+const DRAPEAU = 'maCave.synchro';
+let RACINE = null;   // 'caves/<cave>' : la cave du compte connecté, lue sur sa fiche comptes/<uid> (voir caveDuCompte)
+const NOM_CAVE = /^[\w-]+(\/[\w-]+\/[\w-]+)*$/;   // « famille », ou un sous-chemin pour les essais (« essai/copies/cible »)
+
+/* Une cave par compte : la fiche comptes/<uid> = { cave: 'famille' } dit quelle cave ouvrir (créée par Félix dans la console Firebase).
+   Hors ligne : la fiche vient du cache, sinon du dernier nom retenu sur l'appareil. `repli` (CFG.cave, CFG.copieVers) ne sert qu'aux essais et à la transition. */
+async function caveDuCompte(u, base, retenir, repli) {
+  const memo = 'maCave.caveDe.' + u.uid;
+  try {
+    const d = await F.getDoc(F.doc(base, (CFG.comptes || 'comptes') + '/' + u.uid)), c = d.exists() && d.data().cave;
+    if (c && NOM_CAVE.test(c)) { if (retenir) localStorage.setItem(memo, c); return c; }
+    if (!d.metadata.fromCache) return repli || null;   // le serveur dit : pas de fiche
+  } catch (e) { console.warn('fiche du compte illisible', e.code || e); }   // hors ligne sans cache, ou règles sans fiche
+  return (retenir && localStorage.getItem(memo)) || repli || null;
+}
+const estObj = x => x && typeof x === 'object' && !Array.isArray(x);
+const canon = x => JSON.stringify(x, (k, v) => estObj(v) ? Object.keys(v).sort().reduce((o, c) => (o[c] = v[c], o), {}) : v);
+const copie = x => JSON.parse(JSON.stringify(x));
+let cpt = 0;
+const idT = () => (Date.now() * 1000 + cpt++ % 1000).toString(36) + uid().slice(0, 4);   // id des mouvements, dans l'ordre de création
+
+function enDocs(e) {   // état → { 'vins/ID': {...}, 'meta/etat': {...} } (sans copie : sert à comparer)
+  const d = {}, meta = {};
+  for (const k in e) {
+    if (LISTES.includes(k)) (e[k] || []).forEach(x => d[k + '/' + x.id] = x);
+    else if (CARTES.includes(k)) for (const id in e[k] || {}) d[k + '/' + id] = e[k][id];
+    else meta[k] = e[k];
+  }
+  d['meta/etat'] = meta;
+  return d;
+}
+
+/* opérations pour passer de b à c, champ par champ ; deux listes : les mises à jour, puis les ajouts dans les listes */
+function ecarts(b, c, chemin, maj, ajouts, F) {
+  for (const k of new Set([...Object.keys(b), ...Object.keys(c)])) {
+    const x = b[k], y = c[k], p = [...chemin, k];
+    if (canon(x) === canon(y)) continue;
+    if (y === undefined) maj.push([p, F.deleteField()]);
+    else if (estObj(x) && estObj(y)) ecarts(x, y, p, maj, ajouts, F);
+    else if (k === 'quantite' && !chemin.length && typeof x === 'number' && typeof y === 'number') maj.push([p, F.increment(y - x)]);
+    else if (Array.isArray(x) && Array.isArray(y) && [...x, ...y].every(estObj)) {
+      const cx = new Set(x.map(canon)), cy = new Set(y.map(canon));
+      const moins = x.filter(o => !cy.has(canon(o))), plus = y.filter(o => !cx.has(canon(o)));
+      if (moins.length) maj.push([p, F.arrayRemove(...moins)]);
+      if (plus.length) ajouts.push([p, F.arrayUnion(...plus)]);
+    } else maj.push([p, y]);
+  }
+}
+
+/* ---------- interface : pastille d'état, fenêtre du compte, écran de chargement ---------- */
+const css = document.createElement('style');
+css.textContent = `
+  #synPastille { margin-left: auto; background: rgba(122,31,61,.07); color: var(--accent, #7a1f3d); border: 0; border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  #synVoile { position: fixed; inset: 0; background: rgba(250,247,245,.92); display: flex; align-items: center; justify-content: center; z-index: 50; font-size: 17px; color: var(--accent); }
+  #dlgCompte { width: min(420px, 94vw); } #dlgCompte label { display: block; margin: 10px 0; } #dlgCompte input { width: 100%; }
+  #synErr { color: #b00020; min-height: 1.2em; }`;
+document.head.appendChild(css);
+const pastille = Object.assign(document.createElement('button'), { id: 'synPastille', type: 'button', textContent: '…' });
+document.querySelector('header').appendChild(pastille);
+const voile = Object.assign(document.createElement('div'), { id: 'synVoile', textContent: 'Chargement de la cave…' });
+const dlg = document.createElement('dialog'); dlg.id = 'dlgCompte';
+document.body.appendChild(dlg);
+
+let F, AP, db, auth, utilisateur = null, base = null, pret = false, etatSyn = { attente: false, cache: true }, derniereErreur = '';
+const ecouteurs = [];
+
+function majPastille() {
+  if (!utilisateur) { pastille.textContent = '👤 Se connecter'; return; }
+  const enLigne = navigator.onLine && !etatSyn.cache;
+  pastille.textContent = derniereErreur ? '⚠️ Synchro' : etatSyn.attente ? (enLigne ? '⏳ Envoi…' : '📴 Hors ligne · gardé sur l\'appareil') : enLigne ? '☁️ À jour' : '📴 Hors ligne';
+  pastille.title = 'Version ' + VERSION;
+}
+addEventListener('online', majPastille); addEventListener('offline', majPastille);
+
+function fenetreConnexion(msg) {
+  dlg.innerHTML = `<form method="dialog" id="frmCompte">
+    <h2>Connexion à la cave partagée</h2>
+    <p class="hint">Une seule fois par appareil. Ensuite, la cave reste sur l'appareil et marche même sans réseau.</p>
+    <label>Adresse e-mail<input name="email" type="email" autocomplete="username" required></label>
+    <label>Mot de passe<input name="mdp" type="password" autocomplete="current-password" required></label>
+    <p id="synErr">${esc(msg || '')}</p>
+    <div class="row" style="justify-content:flex-end"><button value="cancel" formnovalidate>Plus tard</button><button class="primary" value="ok">Se connecter</button></div>
+  </form>`;
+  dlg.querySelector('form').onsubmit = async ev => {
+    if (ev.submitter?.value !== 'ok') return;
+    ev.preventDefault();
+    const f = ev.target; $('#synErr').textContent = 'Connexion…';
+    try { await F.signInWithEmailAndPassword(auth, f.email.value.trim(), f.mdp.value); dlg.close(); }
+    catch (e) {
+      $('#synErr').textContent = /network/.test(e.code) ? 'Pas de réseau : réessayez une fois connecté à Internet.'
+        : /invalid-credential|wrong-password|user-not-found|invalid-email/.test(e.code) ? 'Adresse ou mot de passe incorrect.'
+        : /too-many-requests/.test(e.code) ? 'Trop d\'essais : patientez quelques minutes.' : 'Connexion impossible (' + e.code + ').';
+    }
+  };
+  if (!dlg.open) dlg.showModal();
+}
+function fenetreCompte() {
+  dlg.innerHTML = `<form method="dialog">
+    <h2>Cave partagée</h2>
+    <p>Connecté : <b>${esc(utilisateur.email || 'compte d\'essai')}</b>${RACINE ? ' · cave « ' + esc(RACINE.slice(6)) + ' »' : ''}</p>
+    <p>${esc(pastille.textContent)}${derniereErreur ? '<br><span style="color:#b00020">' + esc(derniereErreur) + '</span>' : ''}</p>
+    <p class="hint">Les modifications faites sans réseau sont gardées sur l'appareil et partent toutes seules au retour du réseau, appli ouverte.<br>Version de l'appli : ${esc(VERSION)}</p>
+    ${CFG.copie && pret ? `<fieldset id="synCopie"><legend>Copier l'installation vers une autre cave</legend>
+      <p class="hint">Pièces, rayonnages, réglages et textures de cette cave remplacent ceux de la cave du compte saisi. Jamais les vins, les mouvements,
+      le prélèvement ni l'inventaire. Refusé si la cave cible contient déjà des vins. Relançable.</p>
+      ${CFG.anonyme ? '' : `<label>Compte de la cave cible (e-mail)<input name="email" type="email" autocomplete="off"></label>
+      <label>Mot de passe<input name="mdp" type="password" autocomplete="off"></label>`}
+      <p id="synCopieMsg"></p><button type="button" id="synCopier">Copier l'installation</button></fieldset>` : ''}
+    <div class="row" style="justify-content:space-between"><button type="button" id="synSortir">Se déconnecter</button><button class="primary" value="ok">Fermer</button></div>
+  </form>`;
+  dlg.querySelector('#synSortir').onclick = async () => {
+    if (!confirm('Se déconnecter ? La cave ne sera plus partagée sur cet appareil jusqu\'à la prochaine connexion.')) return;
+    await F.signOut(auth); location.reload();
+  };
+  const bc = dlg.querySelector('#synCopier');
+  if (bc) bc.onclick = async () => {
+    const f = dlg.querySelector('form'), msg = dlg.querySelector('#synCopieMsg');
+    bc.disabled = true; msg.textContent = 'Copie…';
+    try { msg.textContent = await copierInstallation(f.email?.value.trim(), f.mdp?.value); }
+    catch (e) { msg.textContent = 'Échec : ' + (e.code || e.message); }
+    bc.disabled = false;
+  };
+  dlg.showModal();
+}
+
+/* Copie de l'installation (pièces, rayonnages, réglages, textures) vers une autre cave, connectée avec SON compte, dans une instance
+   Firebase à part et sans mémoire (le compte de cette appli ne change pas). Ne touche jamais aux vins, mouvements, prélèvement, inventaire. */
+const INSTALL = ['salles', 'rayonnages', 'textures'];
+async function copierInstallation(email, mdp) {
+  const a2 = AP.initializeApp(CFG.firebase, 'copie-' + Date.now());
+  try {
+    const au2 = F.initializeAuth(a2, { persistence: F.inMemoryPersistence });
+    if (CFG.anonyme) await F.signInAnonymously(au2); else await F.signInWithEmailAndPassword(au2, email, mdp);
+    const db2 = F.getFirestore(a2);
+    const cave = await caveDuCompte(au2.currentUser, db2, false, CFG.copieVers), cible = 'caves/' + cave;   // la cave du compte cible, lue sur sa fiche
+    if (!cave) return 'Arrêt : ce compte n\'a pas de cave (fiche ' + (CFG.comptes || 'comptes') + '/' + au2.currentUser.uid + ' absente). Rien n\'a été copié.';
+    if (cible === RACINE) return 'Arrêt : ce compte ouvre la cave actuelle. Rien n\'a été copié.';
+    if (!(await F.getDocs(F.query(F.collection(db2, cible + '/vins'), F.limit(1)))).empty)
+      return 'Arrêt : la cave cible contient déjà des vins. Rien n\'a été copié.';
+    const src = { salles: etat.salles || [], rayonnages: etat.rayonnages || [], textures: etat.textures || {} };
+    const lot = [];   // [ref, données | null pour supprimer]
+    for (const c of INSTALL) {
+      const ids = new Set(Array.isArray(src[c]) ? src[c].map(x => x.id) : Object.keys(src[c]));
+      (await F.getDocs(F.collection(db2, cible + '/' + c))).forEach(d => { if (!ids.has(d.id)) lot.push([d.ref, null]); });
+      for (const id of ids) lot.push([F.doc(db2, cible + '/' + c + '/' + id), copie(Array.isArray(src[c]) ? src[c].find(x => x.id === id) : src[c][id])]);
+    }
+    lot.push([F.doc(db2, cible + '/meta/etat'), { reglages: copie(etat.reglages || {}) }, true]);
+    for (let i = 0; i < lot.length; i += 400) {   // 500 opérations au plus par lot Firestore
+      const b = F.writeBatch(db2);
+      lot.slice(i, i + 400).forEach(([r, d, fusion]) => d === null ? b.delete(r) : fusion ? b.set(r, d, { mergeFields: ['reglages'] }) : b.set(r, d));
+      await b.commit();
+    }
+    const n = c => (Array.isArray(src[c]) ? src[c].length : Object.keys(src[c]).length);
+    return `Copié vers « ${cave} » : ${n('salles')} pièce(s), ${n('rayonnages')} rayonnage(s), ${n('textures')} texture(s), réglages.`;
+  } finally { AP.deleteApp(a2).catch(() => {}); }
+}
+pastille.onclick = () => utilisateur ? fenetreCompte() : fenetreConnexion();
+
+/* ---------- envoi : état local → Firestore ---------- */
+function ecrireLocal() {   // copie de démarrage rapide ; sans les photos si le stockage est plein (Firestore les garde)
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); return; } catch {}
+  try { localStorage.setItem(CLE, JSON.stringify({ ...etat, vins: etat.vins.map(v => ({ ...v, photo: null })) })); } catch (e) { console.warn('copie locale impossible', e); }
+}
+let baseC = {};   // canon(base[p]) déjà calculés : sauver() ne resérialise que ce qui a changé
+function pousser() {
+  etat.mouvements.forEach(m => m.id ||= idT());
+  const cur = enDocs(etat);
+  // créations et modifications d'abord, suppressions ensuite : un autre appareil ne voit jamais d'état intermédiaire vide
+  // (sinon « Effacer » montrait un instant une cave sans pièce, et migrer() là-bas en recréait une)
+  for (const p of new Set([...Object.keys(cur), ...Object.keys(base)])) {
+    const cc = canon(cur[p]);
+    if ((baseC[p] ??= canon(base[p])) === cc) continue;
+    const b = base[p], c = cc === undefined ? undefined : JSON.parse(cc);
+    if (c === undefined) { delete base[p]; delete baseC[p]; } else { base[p] = c; baseC[p] = cc; }
+    if (cc && cc.length > 1000000) { derniereErreur = 'Une image est trop lourde pour être partagée (plus de 1 Mo) : elle reste sur cet appareil.'; majPastille(); continue; }
+    const ref = F.doc(db, RACINE + '/' + p), lot = F.writeBatch(db);   // un lot par document : un refus n'emporte pas les autres
+    if (!c) lot.delete(ref);
+    else if (!b) lot.set(ref, c);
+    else {
+      const maj = [], ajouts = [];
+      ecarts(b, c, [], maj, ajouts, F);
+      for (const ops of [maj, ajouts]) if (ops.length) lot.update(ref, ...ops.flatMap(([ch, v]) => [new F.FieldPath(...ch), v]));
+    }
+    lot.commit().catch(e => {   // ex. vin supprimé sur un autre appareil puis modifié ici : la suppression l'emporte
+      console.warn('synchro refusée', p, e);
+      if (e.code !== 'not-found') { derniereErreur = 'Envoi refusé (' + e.code + ')'; majPastille(); }
+    });
+  }
+}
+
+/* ---------- réception : Firestore → état local ---------- */
+const distant = {}, recues = new Set(), attente = {}, cache = {};
+let minuterie = null;
+function recevoir(nom, snap) {
+  if (snap.docChanges) snap.docChanges({ includeMetadataChanges: false }).forEach(ch => {
+    if (ch.type === 'removed') delete distant[nom + '/' + ch.doc.id]; else distant[nom + '/' + ch.doc.id] = ch.doc.data();
+  });
+  else if (snap.exists()) distant['meta/etat'] = snap.data(); else delete distant['meta/etat'];
+  attente[nom] = snap.metadata.hasPendingWrites; cache[nom] = snap.metadata.fromCache;
+  etatSyn = { attente: Object.values(attente).some(Boolean), cache: Object.values(cache).some(Boolean) };
+  if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) derniereErreur = '';
+  majPastille();
+  recues.add(nom);
+  // appareil jamais synchronisé : son cache est vide, il faut la réponse du serveur avant de décider quoi que ce soit
+  const connu = pret || localStorage.getItem(DRAPEAU) === utilisateur.uid + '@' + RACINE;
+  if (recues.size === COLLS.length && (connu || !etatSyn.cache)) { clearTimeout(minuterie); minuterie = setTimeout(appliquer, 30); }
+}
+function composer(docs) {
+  const e = {};
+  for (const [p, x] of Object.entries(docs)) {
+    const [c, id] = p.split('/');
+    if (LISTES.includes(c)) (e[c] ||= []).push(copie(x));
+    else if (CARTES.includes(c)) (e[c] ||= {})[id] = copie(x);
+    else Object.assign(e, copie(x));
+  }
+  LISTES.forEach(c => e[c] ||= []);
+  CARTES.forEach(c => e[c] ||= {});
+  return e;
+}
+function appliquer() {
+  const avant = canon(etat);
+  if (!pret) {
+    const drap = localStorage.getItem(DRAPEAU), cible = utilisateur.uid + '@' + RACINE, vide = !Object.keys(distant).length;
+    // bêta et version des parents sur le même domaine partagent le localStorage : une cave venue d'une autre racine n'est jamais envoyée ici
+    if (drap && drap.split('@')[1] !== RACINE) { etat.vins = []; etat.mouvements = []; etat.rayonnages = []; etat.salles = []; etat.prelevement = []; etat.textures = {}; etat.inventaire = { debut: null, faites: {} }; migrer(etat); }
+    if (drap !== cible && vide) {   // première connexion et cave en ligne vide : on envoie la cave de l'appareil
+      base = {}; baseC = {}; pret = true; localStorage.setItem(DRAPEAU, cible); pousser(); voile.remove(); return;
+    }
+    if (drap !== cible && etat.vins.length) try { localStorage.setItem('maCave.avantSynchro', JSON.stringify(etat)); } catch {}
+    localStorage.setItem(DRAPEAU, cible);
+  }
+  const r = composer(distant);
+  // fusion en place : les objets déjà affichés (fiche ouverte, rayonnage choisi…) restent les mêmes
+  for (const c of LISTES) {
+    const anciens = new Map((etat[c] || []).map((x, i) => [x.id, [x, i]]));
+    const rang = x => anciens.has(x.id) ? anciens.get(x.id)[1] : 1e9;
+    r[c].sort((a, b) => c === 'mouvements' ? (a.id < b.id ? -1 : 1) : rang(a) - rang(b) || (a.id < b.id ? -1 : 1));
+    etat[c] = r[c].map(x => { const o = anciens.get(x.id)?.[0]; if (!o) return x; for (const k in o) if (!(k in x)) delete o[k]; return Object.assign(o, x); });
+  }
+  for (const k of Object.keys(etat)) if (!LISTES.includes(k) && !(k in r)) delete etat[k];
+  for (const k in r) if (!LISTES.includes(k)) etat[k] = r[k];
+  base = copie(distant); baseC = {};
+  migrer(etat);
+  const premier = !pret; pret = true;
+  pousser();   // les valeurs par défaut ajoutées par migrer() (ou par une version plus récente de l'appli) partent aussi
+  ecrireLocal();
+  if (premier) voile.remove();
+  if (premier || canon(etat) !== avant) { try { rendre(); majBadge(); } catch (e) { console.warn(e); } }
+}
+
+/* ---------- démarrage ---------- */
+const sauverLocal = sauver;
+sauver = function () {   // remplace celui du fichier de base dès que la synchro tourne
+  if (!pret) return sauverLocal();
+  pousser(); ecrireLocal(); majBadge();
+};
+const reset = $('#reset');
+if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(reset, e); if (pret) sauver(); }; }   // « Effacer » vaut pour tous les appareils
+
+(async () => {
+  try {
+    const [app, fs, au] = await Promise.all(['app', 'firestore', 'auth'].map(m => import('./firebase/firebase-' + m + '.js')));
+    F = { ...fs, ...au }; AP = app;
+    const appli = app.initializeApp(CFG.firebase);
+    db = fs.initializeFirestore(appli, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }), ignoreUndefinedProperties: true });
+    // connexion gardée sur l'appareil : localStorage d'abord (fiable dans l'appli installée sur iPhone, où IndexedDB perdait la session),
+    // IndexedDB ensuite pour reprendre les sessions déjà ouvertes ; sans popupRedirectResolver (pas d'iframe firebaseapp.com, inutile ici)
+    auth = au.initializeAuth(appli, { persistence: [au.browserLocalPersistence, au.indexedDBLocalPersistence] });
+    window.synchroCave = { horsLigne: b => b ? fs.disableNetwork(db) : fs.enableNetwork(db), attendre: () => fs.waitForPendingWrites(db), etat: () => ({ pret, ...etatSyn, derniereErreur }) };   // pour les tests et le dépannage
+  } catch (e) { console.warn('Firebase indisponible', e); pastille.textContent = '⚠️ Synchro indisponible'; return; }
+  let premiere = true;
+  F.onAuthStateChanged(auth, async u => {
+    utilisateur = u; majPastille();
+    if (!u) {
+      if (CFG.anonyme) { F.signInAnonymously(auth).catch(e => console.warn(e)); return; }   // essais uniquement
+      if (premiere) fenetreConnexion();
+      premiere = false; return;
+    }
+    premiere = false;
+    if (ecouteurs.length || RACINE) return;
+    document.body.appendChild(voile);
+    const cave = await caveDuCompte(u, db, true, CFG.cave);
+    if (!cave) {   // compte sans fiche : l'appli marche seule sur l'appareil, rien n'est envoyé
+      derniereErreur = 'Ce compte n\'a pas encore de cave partagée : demandez à la personne qui gère l\'appli.';
+      voile.remove(); majPastille(); return;
+    }
+    RACINE = 'caves/' + cave;
+    setTimeout(() => { if (!pret) voile.textContent = 'Chargement de la cave… (premier lancement : il faut du réseau)'; }, 8000);
+    for (const nom of COLLS) {
+      const cible = nom === 'meta' ? F.doc(db, RACINE + '/meta/etat') : F.collection(db, RACINE + '/' + nom);
+      ecouteurs.push(F.onSnapshot(cible, { includeMetadataChanges: true }, s => recevoir(nom, s), e => {
+        console.warn('lecture refusée', nom, e); derniereErreur = 'Lecture refusée (' + e.code + ')'; majPastille(); voile.remove();
+      }));
+    }
+    // prix relevés chaque mois par le releveur (releves/) : lecture seule, hors `etat` (pousser, Exporter, Effacer, Importer n'y touchent pas),
+    // et une erreur ici ne bloque rien et n'allume pas ⚠️
+    ecouteurs.push(F.onSnapshot(F.collection(db, RACINE + '/prix'), s => {
+      const p = {}; s.forEach(d => { p[d.id] = d.data(); }); window.PRIX = p;
+      try { window.majPrix?.(); } catch (e) { console.warn('majPrix', e); }
+    }, e => console.warn('prix non lus', e)));
+  });
+})();
+})();
 </script>
 </body>
 </html>
