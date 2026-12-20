@@ -2452,8 +2452,8 @@ const AMBIANCES = {"sol": [{"id": "tomettes", "nom": "Tomettes", "m": 1.6}, {"id
 /* ================= VUE 3D DE LA CAVE =================
    Repère : x = largeur de la pièce, z = profondeur, y = hauteur (mètres), origine au centre de la pièce.
    Repère d'un rayonnage : x le long des colonnes, y vers le haut, face A côté +z, face B côté -z. */
-const VERRE = { rouge: '#16220f', blanc: '#5d6a24', rose: '#e39aa2', effervescent: '#102413', liquoreux: '#b97a1e', autre: '#3d3d3d' };
-const CAPSULE = { rouge: '#6a1230', blanc: '#e4d08a', rose: '#ec9db5', effervescent: '#d8b54c', liquoreux: '#a5611a', autre: '#9a9a9a' };
+const VERRE = { rouge: '#16220f', blanc: '#5d6a24', rose: '#e39aa2', effervescent: '#102413', liquoreux: '#3a1f06', autre: '#3d3d3d' };
+const CAPSULE = { rouge: '#6a1230', blanc: '#e4d08a', rose: '#ec9db5', effervescent: '#d8b54c', liquoreux: '#9c7a32', autre: '#9a9a9a' };
 const RB = .037, LB = .30;          // rayon et longueur d'une bouteille de 75 cl
 // formats (Félix, 20/12/2026 : « ranger des formats de bouteilles différents ») : diamètre et longueur relatifs à la 75 cl, d'après les cotes courantes
 const FORMATS = [[37.5, .84, .83], [75, 1, 1], [150, 1.4, 1.17], [300, 1.67, 1.5], [600, 2.1, 1.85]];
@@ -2482,6 +2482,8 @@ function profilB(f) {   // demi-profil (rayon, hauteur) d'une 75 cl de 30 cm, fo
   p.push([0, .15]);
   return p.map(([r, y]) => new THREE.Vector2(r, y));
 }
+const PAPIERS = ['#efe6d2', '#f6f1e6', '#e8dcc0', '#f2ece0', '#d9c9a3', '#2b2a2e'];   // crème, blanc, ivoire, kraft, et une étiquette noire de temps en temps
+const papierVin = v => { let h = 0; for (const c of String(v.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return lin(PAPIERS[h % PAPIERS.length]); };   // même papier pour toutes les bouteilles d'un vin
 const lin = c => new THREE.Color(c).convertSRGBToLinear();   // r147 lit '#rrggbb' comme une valeur linéaire : le verre paraissait vert pâle, la capsule rose
 const G3 = { ok: null };
 const ctl = { target: null, r: 9, th: .6, ph: .95, goal: null };
@@ -2617,7 +2619,9 @@ function init3D() {
   const bout = {};
   for (const [k, f] of Object.entries(FORMES)) {
     const lc = f.champ || k === 'champ' ? .078 : .054, rcap = (f.bague || f.rc + .0024) + .0006;
+    // etiqRangee : l'étiquette des bouteilles rangées, un arc de papier sur le dessus (côté -z), sans texture : le même pour toutes, rien en mémoire
     bout[k] = { f, verre: new T.LatheGeometry(profilB(f), 28), verreFin: new T.LatheGeometry(profilB(f), 72),
+      etiqRangee: new T.CylinderGeometry(f.R + .0008, f.R + .0008, .085, 12, 1, true, Math.PI - 1.1, 2.2).translate(0, -.07 + Math.max(0, f.y1 + .04) * .3, 0),
       capsule: new T.CylinderGeometry(rcap - .0004, rcap, lc, 40, 1).translate(0, .151 - lc / 2, 0),
       etiquette: new T.CylinderGeometry(f.R + .0007, f.R + .0007, .1, 72, 1, true).translate(0, -.075 + Math.max(0, f.y1 + .04) * .3, 0) };
   }
@@ -2642,6 +2646,9 @@ function init3D() {
       etiq: new T.MeshStandardMaterial({ color: 0xffffff, roughness: .6 }),
       verre: new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .06, metalness: 0, clearcoat: 1, clearcoatRoughness: .04, ior: 1.5, specularIntensity: 1, envMapIntensity: 1.5 }),
       capsule: new T.MeshStandardMaterial({ color: 0xffffff, roughness: .3, metalness: .8, envMapIntensity: 1.1 }),
+      etiqRangee: new T.MeshStandardMaterial({ color: 0xffffff, roughness: .85, envMapIntensity: .3 }),
+      // fond des cases : ombre qui s'épaissit vers le fond (alpha par sommet), pour la profondeur ; vue de l'intérieur seulement
+      fondCase: new T.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false, side: T.BackSide, fog: false }),
       cellule: new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }),
       trouve: new T.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: .3, depthWrite: false }),
       choix: new T.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: .38, depthWrite: false }),   // case choisie : bien visible, même petite à l'écran
@@ -2659,7 +2666,16 @@ function init3D() {
   });
   const ombreM = (t, o) => { t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return new T.MeshBasicMaterial({ map: t, color: 0, transparent: true, opacity: o, depthWrite: false }); };
   G3.geo.plan = new T.PlaneGeometry(1, 1);
+  // boîte unité dont l'opacité monte de 0 (ouverture, z = +0,5) à 0,78 (fond, z = -0,5) : vue de l'intérieur, elle fonce les parois vers le fond de la case
+  G3.geo.fondCase = new T.BoxGeometry(1, 1, 1);
+  { const pz = G3.geo.fondCase.attributes.position, a = new Float32Array(pz.count * 4);
+    for (let i = 0; i < pz.count; i++) a[i * 4 + 3] = Math.min(.78, Math.max(0, (.5 - pz.getZ(i)) * .9));
+    G3.geo.fondCase.setAttribute('color', new T.BufferAttribute(a, 4)); }
   G3.mat.ombreRay = ombreM(degrade(true), .6); G3.mat.ombreMur = ombreM(degrade(false), .5);
+  // halo des ampoules : un dégradé additif, la lumière qui « bave » autour du filament (comme sur une photo)
+  const tHalo = texCanvas(128, 128, (g, w) => { const d = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    d.addColorStop(0, 'rgba(255,214,160,1)'); d.addColorStop(.18, 'rgba(255,190,120,.55)'); d.addColorStop(.5, 'rgba(255,170,90,.14)'); d.addColorStop(1, 'rgba(255,160,80,0)'); g.fillStyle = d; g.fillRect(0, 0, w, w); });
+  G3.mat.halo = new T.SpriteMaterial({ map: tHalo, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8, fog: false });
   // teintes un peu froides : elles retirent l'orangé des photos sous la lumière chaude des ampoules (réglées à l'œil le 19/12/2026)
   G3.mat.mur.userData.teinte = 0x6a686e; G3.mat.sol.userData.teinte = 0x7a7478;
   G3.mat.bois.userData.teinte = G3.mat.boisV.userData.teinte = 0x5e5650; G3.mat.caisse.userData.teinte = 0x8a7e72;
@@ -2838,7 +2854,7 @@ function signature3D() {
 function vider3D(grp) {
   if (!grp) return;
   G3.scene.remove(grp);
-  grp.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } if (o.userData.jetable || o.userData.geoJetable) o.geometry.dispose(); });
+  grp.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.isSprite && !o.userData.partage) { o.material.map.dispose(); o.material.dispose(); } if (o.userData.jetable || o.userData.geoJetable) o.geometry.dispose(); });
 }
 const AMB_DEF = { sol: 'tomettes', mur: 'pierre', bois: 'chene' };
 function ambiance(s) { return { ...AMB_DEF, ...(s.rendu || {}) }; }
@@ -2910,6 +2926,7 @@ function construire3D() {
     const t = -.5 + (i + .5) / nbA, x = long ? t * s.largeur : 0, z = long ? 0 : t * s.profondeur;
     const l = new T.PointLight(0xffc48a, 2.2, 9, 1.6); l.position.set(x, 2.3, z); grp.add(l);
     const a = new T.Mesh(G3.geo.ampoule, G3.mat.ampoule); a.position.set(x, 2.3, z); grp.add(a);
+    const h = new T.Sprite(G3.mat.halo); h.position.set(x, 2.3, z); h.scale.setScalar(.6); h.userData.partage = true; grp.add(h);   // matériau commun : vider3D ne le jette pas
     const fil = new T.Mesh(G3.geo.cyl, G3.mat.metal); fil.scale.set(.003, .3, .003); fil.position.set(x, 2.45, z); grp.add(fil);
   }
   }
@@ -2924,7 +2941,7 @@ function construire3D() {
     im.castShadow = ombre; im.receiveShadow = true; rg.add(im); return im;
   };
   for (const r of etat.rayonnages.filter(x => x.salle === s.id)) {
-    const g = geoRay(r), M = matRay(r, s), qR = quatRay(r), rg = new T.Group(), bt = [], cells = [];
+    const g = geoRay(r), M = matRay(r, s), qR = quatRay(r), rg = new T.Group(), bt = [], cells = [], fonds = [];
     grp.add(rg); L3 = { boites: {}, tiges: [], tubes: [], tores: [], traverses: [] };
     structure3D(r, g, M); (L3.objets || []).forEach(o => rg.add(o));
     const ombre = new T.Mesh(G3.geo.plan, G3.mat.ombreRay), mg = STYLES[g.st].libre ? .15 : .45; ombre.matrixAutoUpdate = false;   // ombre de contact sous le rayonnage
@@ -2933,12 +2950,18 @@ function construire3D() {
     for (const { face, col, niv } of casesDe(r)) {
       const cfg = cfgCase(r, face, col, niv), k = ck(r.id, face, col, niv), cont = occ.get(k) || [], n = g.n(face);
       cells.push({ m: mloc(M, g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face) - n * g.dF / 2, g.cw * .98, g.ch * .98, g.dF), r, face, col, niv, k });
+      if (g.st === 'bois' || g.st === 'pierre') {   // casiers fermés au fond : l'intérieur de la case s'assombrit vers le fond
+        const t = g.st === 'pierre' ? .05 : .018, prof = g.dF - (r.faces > 1 ? .008 : .015);
+        fonds.push({ m: mloc(M, g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face) - n * prof / 2, g.cw - t * 1.05, g.ch - t * 1.05, prof, 0, n < 0 ? Math.PI : 0) });
+      }
       if (cfg.type === 'caisse') { caisses3D(g, M, face, col, niv, cfg, cont); continue; }
       const refs = [];
       for (const o of cont) {
         const fo = formeB(o.v), { kr, kl } = formatB(o.v), rf = kr * FORMES[fo].R / .0374;   // rf : rayon relatif à la bordelaise de 75 cl
         const e = emplacement3D(g, face, col, niv, cfg, o.p.pos, rf, kl), mm = mloc(M, e.x, e.y, e.z, e.sc * kr, e.sc * kl, e.sc * kr, n * Math.PI / 2);
-        const ref = { m: mm, v: o.v, p: o.p, sc: e.sc, fo, kr, kl, rf, dir: new T.Vector3(0, 0, n).applyQuaternion(qR), pos: new T.Vector3(), quat: new T.Quaternion() };
+        // l'étiquette regarde vers le haut, des deux côtés d'un dos à dos (un demi-tour autour de l'axe de la bouteille côté B)
+        const me = mloc(M, e.x, e.y, e.z, e.sc * kr, e.sc * kl, e.sc * kr, n * Math.PI / 2, n < 0 ? Math.PI : 0);
+        const ref = { m: mm, me, v: o.v, p: o.p, sc: e.sc, fo, kr, kl, rf, dir: new T.Vector3(0, 0, n).applyQuaternion(qR), pos: new T.Vector3(), quat: new T.Quaternion() };
         mm.decompose(ref.pos, ref.quat, new T.Vector3());
         bt.push(ref); refs.push(ref);
       }
@@ -2952,8 +2975,10 @@ function construire3D() {
       const l = bt.filter(b => b.fo === fo); if (!l.length) continue;
       const mV = inst(rg, G3.geo.bout[fo].verre, G3.mat.verre, l, b => lin(VERRE[b.v.couleur] || VERRE.autre), true);
       const mC = inst(rg, G3.geo.bout[fo].capsule, G3.mat.capsule, l, b => lin(CAPSULE[b.v.couleur] || CAPSULE.autre), false);
-      l.forEach((b, i) => { b.mV = mV; b.mC = mC; b.i = i; });
+      const mE = inst(rg, G3.geo.bout[fo].etiqRangee, G3.mat.etiqRangee, l.map(b => ({ m: b.me, v: b.v })), b => papierVin(b.v), false);
+      l.forEach((b, i) => { b.mV = mV; b.mC = mC; b.mE = mE; b.i = i; });
     }
+    const mFond = inst(rg, G3.geo.fondCase, G3.mat.fondCase, fonds, null, false); if (mFond) mFond.receiveShadow = false;
     const mCell = inst(rg, G3.geo.boite, G3.mat.cellule, cells, null, false);
     if (mCell) { mCell.receiveShadow = false; mCell.userData.cells = cells; }
     const box = new T.Box3();
@@ -2991,7 +3016,7 @@ function masquerObstacles() {   // cache les rayonnages placés entre la caméra
 function masquer3D(p, cache) {
   const b = (G3.bouteilles || []).find(b => b.p === p); if (!b || !b.mV) return;
   const m = cache ? new THREE.Matrix4().makeScale(0, 0, 0) : b.m;
-  for (const im of [b.mV, b.mC]) { im.setMatrixAt(b.i, m); im.instanceMatrix.needsUpdate = true; }
+  for (const im of [b.mV, b.mC, b.mE]) { if (!im) continue; im.setMatrixAt(b.i, cache ? m : im === b.mE ? b.me : b.m); im.instanceMatrix.needsUpdate = true; }
   G3.sale = true; G3.ombres = true;
 }
 function surligner3D(rech) {
@@ -3657,7 +3682,7 @@ var ETQ = (() => {
   }
   console.assert(lev('vivonni', 'vivonne', 1) === 1 && lev('ioquefori', 'roquefort', 2) === 2 && lev('abc', 'xyz', 1) === 2, 'lev');
 
-  let CEPM = new Set(), G = null, VOC = null, APP = null, NOMAPP = null, VCLES = null;   // groupes de domaines (même nom distinctif), vocabulaire mot -> groupes, appellations
+  let CEPM = new Set(), LIEUX = [], G = null, VOC = null, APP = null, NOMAPP = null, VCLES = null;   // groupes de domaines (même nom distinctif), vocabulaire mot -> groupes, appellations
   function indexer() {
     if (G || !CAT_DOM.length) return;   // pas d'index tant que le catalogue n'est pas chargé, sinon il resterait vide
     // cépages d'un seul mot (« Cave de Chardonnay » n'est pas lu sur « CHARDONNAY ») ; pas « franc » de « Cabernet franc » (Château Franc Mayne)
@@ -3678,6 +3703,9 @@ var ETQ = (() => {
     (typeof CAT_APP !== 'undefined' ? CAT_APP : []).forEach((a, i) => { NOMAPP.set(nrm(a.n), i);
       a.n.split(/ ou |, /).flatMap((v, j, l) => l.length > 1 && a.n.includes(',') && j === l.length - 1 ? v.split(' et ') : [v]).forEach(v => {
         const n = nrm(v), t = n.split(' ').filter(m => !PETITS.has(m)); if (t.length) { APP.push({ i, n, t }); NOMAPP.set(n, i); } }); });
+    // climats et lieux-dits (CAT_LIEU, lot ressources) : leur nom n'est pas un domaine, leur appellation est un indice
+    LIEUX = (typeof CAT_LIEU !== 'undefined' ? CAT_LIEU : []).map(l => ({ t: nrm(l.n).split(' ').filter(m => m.length >= 3 && !PETITS.has(m)), i: NOMAPP.get(nrm(l.a)), c: nrm(l.c) }))
+      .filter(l => l.t.join('').length >= 5);
     VCLES = new Map(); for (const m of VOC.keys()) if (m.length >= 5) for (const c of clesDe(m)) (VCLES.get(c) || VCLES.set(c, []).get(c)).push(m);
   }
   function corroboreG(g, appsLues, apps, strict) {   // strict : seulement les appellations de la fiche ou des cuvées, pas un nom de cuvée   // une appellation du domaine (sa fiche ou ses cuvées) est lue elle aussi
@@ -3726,6 +3754,9 @@ var ETQ = (() => {
     // appellations lues en entier (les plus longues d'abord) ; leurs mots ne servent plus à lire un nom de domaine approché (« MUSCADET » n'est pas « Muscades »)
     const apps = APP.filter(a => a.t.every(lu)).sort((x, y) => y.n.length - x.n.length);
     const appsLues = new Set(apps.map(a => a.i)), motsApp = new Set(apps.flatMap(a => a.t)), nomsApps = new Set(apps.map(a => a.n));
+    // climat lu en entier (« LES AMOUREUSES ») : ses mots comptent comme ceux d'une appellation, et son appellation est lue
+    for (const l of LIEUX) if (l.t.every(m => L.pos.has(m)) && (appsLues.has(l.i) || lu1.includes(' ' + l.c + ' '))) {   // sa commune ou son appellation lue aussi (pas « Aux Croix » sur un Château La Croix des Pins)
+      l.t.forEach(m => motsApp.add(m)); if (l.i != null) appsLues.add(l.i); }
     exclus = new Set(apps.flatMap(a => a.t.map(m => t(m)?.o)).filter(Boolean)); memo.clear();
     // domaines dont tous les mots distinctifs sont lus
     const vus = new Set(), cands = [];
@@ -3787,8 +3818,8 @@ var ETQ = (() => {
     const nomN = s => nrm(String(s).replace(/\(.*?\)/g, ''));
     const m = [...g.cat.map(i => ({ k: 'cat', i, n: nomN(CAT_DOM[i].n), app: appsDe(CAT_DOM[i]).some(ok) })),
       ...g.vx.map(i => ({ k: 'vx', i, n: nomN(VX.dom[i]), app: g.cuv.some(c => VX.vins[c][1] === i && (VX.vins[c][10] ? ok(VX.vins[c][10]) : apps.some(a => a.n.length >= 5 && nrm(VX.vins[c][0]).includes(a.n)))) }))];   // appellation de la cuvée, ou dans son nom
-    // nom complet lu d'un seul tenant (au moins deux mots : « château du bousquet », pas « bousquet » seul)
-    m.forEach(x => { x.phrase = x.n.includes(' ') && (lu1.includes(' ' + x.n + ' ') || lu1.includes(' ' + x.n.replace(/ /g, '') + ' ')); x.r = 2 * x.phrase + x.app; });
+    // nom complet lu d'un seul tenant (au moins deux vrais mots : « château du bousquet », pas « bousquet » ni « de bellevue »)
+    m.forEach(x => { x.phrase = x.n.split(' ').filter(w => !PETITS.has(w)).length >= 2 && (lu1.includes(' ' + x.n + ' ') || lu1.includes(' ' + x.n.replace(/ /g, '') + ' ')); x.r = 2 * x.phrase + x.app; });
     const top = Math.max(0, ...m.map(x => x.r));
     if (!top) return g;
     // les mieux placés seulement (« Vincent Charpentier » lu en entier : pas les cuvées de J. Charpentier) ; s'ils n'ont ni fiche ni cuvée,
@@ -4027,7 +4058,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 23:24";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:37";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
