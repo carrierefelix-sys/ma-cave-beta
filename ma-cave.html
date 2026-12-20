@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
+<script>/* relevé des erreurs (script ou fichier non chargé), affichées par supports.js : sur iPhone, pas de console */
+window.ERREURS_CAVE = [];
+addEventListener('error', function (e) { var t = e.target;
+  ERREURS_CAVE.push(t && t !== window && (t.src || t.href) ? 'Fichier non chargé : ' + (t.src || t.href).split('/').pop()
+    : (e.message || 'erreur') + ' (' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ')');
+  if (window.montrerErreursCave) montrerErreursCave(); }, true);
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ma Cave</title>
@@ -2838,7 +2845,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 16:40";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 16:54";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -2853,6 +2860,19 @@ window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZ
    ===================================================================== */
 (() => {
 const VERSION = window.CAVE_VERSION || 'locale';
+
+/* ---------- 0. erreurs relevées dans <head> (supports.py) : bandeau rouge, pour en faire une capture d'écran ---------- */
+window.montrerErreursCave = () => {
+  const l = window.ERREURS_CAVE || []; if (!l.length) return;
+  let b = document.getElementById('erreursCave');
+  if (!b) {
+    b = Object.assign(document.createElement('div'), { id: 'erreursCave', title: 'Toucher pour fermer' });
+    b.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top) + 8px);z-index:9999;background:#b00020;color:#fff;padding:10px 12px;border-radius:8px;font:13px/1.35 system-ui,sans-serif;white-space:pre-wrap;word-break:break-word';
+    b.onclick = () => b.remove(); document.body.appendChild(b);
+  }
+  b.textContent = 'Erreur de l\'appli (capture d\'écran pour Félix, toucher pour fermer)\nVersion ' + VERSION + ' · ' + (navigator.userAgent.match(/OS [\d_]+|Chrome\/\d+|Firefox\/\d+/) || [''])[0] + '\n' + [...new Set(l)].slice(0, 6).join('\n');
+};
+montrerErreursCave();
 
 /* ---------- 1. appli installable et mises à jour ---------- */
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
@@ -2915,7 +2935,7 @@ function ecarts(b, c, chemin, maj, ajouts, F) {
 /* ---------- interface : pastille d'état, fenêtre du compte, écran de chargement ---------- */
 const css = document.createElement('style');
 css.textContent = `
-  #synPastille { margin-left: auto; background: rgba(255,255,255,.16); color: #fff; border: 0; border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  #synPastille { margin-left: auto; background: rgba(122,31,61,.07); color: var(--accent, #7a1f3d); border: 0; border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
   #synVoile { position: fixed; inset: 0; background: rgba(250,247,245,.92); display: flex; align-items: center; justify-content: center; z-index: 50; font-size: 17px; color: var(--accent); }
   #dlgCompte { width: min(420px, 94vw); } #dlgCompte label { display: block; margin: 10px 0; } #dlgCompte input { width: 100%; }
   #synErr { color: #b00020; min-height: 1.2em; }`;
