@@ -374,9 +374,11 @@ addEventListener('error', function (e) { var t = e.target;
     body.cave3d #caveQ { flex: 1; min-width: 0; max-width: none !important; }
     body.cave3d #salle, body.cave3d #caveQ { background: rgba(251,247,239,.93); box-shadow: 0 4px 14px rgba(0,0,0,.3); }
     body.cave3d .v3-barre { top: calc(60px + env(safe-area-inset-top)); }
+    body.cave3d .v3-titre { max-width: calc(100% - 118px); }   /* laisse la place aux deux icônes rondes à droite (#caveIcones) */
     body.cave3d .v3-bulle { left: 10px; right: 10px; width: auto; bottom: calc(84px + env(safe-area-inset-bottom)); }
     body.cave3d #bandeau { position: fixed; z-index: 33; top: calc(104px + env(safe-area-inset-top)); left: 10px; right: 10px; }
-    body.cave3d #caveIcones { display: flex; flex-direction: column; gap: 10px; position: fixed; z-index: 33; right: 12px; top: calc(110px + env(safe-area-inset-top)); }
+    /* côte à côte dans la bande des boutons Côté 1 / Côté 2 : empilées, elles cachaient les lettres des colonnes (contrôle Supports, 21/12/2026) */
+    body.cave3d #caveIcones { display: flex; flex-direction: row; gap: 8px; position: fixed; z-index: 33; right: 12px; top: calc(112px + env(safe-area-inset-top)); }
     #caveIcones button { position: relative; width: 46px; height: 46px; padding: 0; border-radius: 50%; border: .5px solid var(--or2); background: rgba(251,247,239,.94); color: var(--accent); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
     #caveIcones button::before { content: ""; position: absolute; inset: 11px; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
     #caveIcones .badge { position: absolute; top: -4px; right: -4px; min-width: 18px; background: var(--accent); color: #fff; border-radius: 99px; font-size: 11px; line-height: 18px; padding: 0 5px; }
@@ -4135,7 +4137,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 00:21";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 00:23";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
