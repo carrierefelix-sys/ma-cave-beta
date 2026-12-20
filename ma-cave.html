@@ -2921,8 +2921,8 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:19";
-window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:24";
+window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copieVers": "famille", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
    - Le service worker (sw.js) garde l'appli sur l'appareil et l'installe à chaque publication.
@@ -3023,7 +3023,7 @@ const voile = Object.assign(document.createElement('div'), { id: 'synVoile', tex
 const dlg = document.createElement('dialog'); dlg.id = 'dlgCompte';
 document.body.appendChild(dlg);
 
-let F, db, auth, utilisateur = null, base = null, pret = false, etatSyn = { attente: false, cache: true }, derniereErreur = '';
+let F, AP, db, auth, utilisateur = null, base = null, pret = false, etatSyn = { attente: false, cache: true }, derniereErreur = '';
 const ecouteurs = [];
 
 function majPastille() {
@@ -3062,13 +3062,59 @@ function fenetreCompte() {
     <p>Connecté : <b>${esc(utilisateur.email || 'compte d\'essai')}</b></p>
     <p>${esc(pastille.textContent)}${derniereErreur ? '<br><span style="color:#b00020">' + esc(derniereErreur) + '</span>' : ''}</p>
     <p class="hint">Les modifications faites sans réseau sont gardées sur l'appareil et partent toutes seules au retour du réseau, appli ouverte.<br>Version de l'appli : ${esc(VERSION)}</p>
+    ${CFG.copieVers && pret ? `<fieldset id="synCopie"><legend>Copier l'installation vers « ${esc(CFG.copieVers)} »</legend>
+      <p class="hint">Pièces, rayonnages, réglages et textures de cette cave remplacent ceux de la cave cible. Jamais les vins, les mouvements,
+      le prélèvement ni l'inventaire. Refusé si la cave cible contient déjà des vins. Relançable.</p>
+      ${CFG.anonyme ? '' : `<label>Compte de la cave cible<input name="email" type="email" autocomplete="off"></label>
+      <label>Mot de passe<input name="mdp" type="password" autocomplete="off"></label>`}
+      <p id="synCopieMsg"></p><button type="button" id="synCopier">Copier l'installation</button></fieldset>` : ''}
     <div class="row" style="justify-content:space-between"><button type="button" id="synSortir">Se déconnecter</button><button class="primary" value="ok">Fermer</button></div>
   </form>`;
   dlg.querySelector('#synSortir').onclick = async () => {
     if (!confirm('Se déconnecter ? La cave ne sera plus partagée sur cet appareil jusqu\'à la prochaine connexion.')) return;
     await F.signOut(auth); location.reload();
   };
+  const bc = dlg.querySelector('#synCopier');
+  if (bc) bc.onclick = async () => {
+    const f = dlg.querySelector('form'), msg = dlg.querySelector('#synCopieMsg');
+    bc.disabled = true; msg.textContent = 'Copie…';
+    try { msg.textContent = await copierInstallation(CFG.copieVers, f.email?.value.trim(), f.mdp?.value); }
+    catch (e) { msg.textContent = 'Échec : ' + (e.code || e.message); }
+    bc.disabled = false;
+  };
   dlg.showModal();
+}
+
+/* Copie de l'installation (pièces, rayonnages, réglages, textures) vers une autre cave, connectée avec SON compte, dans une instance
+   Firebase à part et sans mémoire (le compte de cette appli ne change pas). Ne touche jamais aux vins, mouvements, prélèvement, inventaire. */
+const INSTALL = ['salles', 'rayonnages', 'textures'];
+async function copierInstallation(cave, email, mdp) {
+  if (!/^[\w-]+(\/[\w-]+\/[\w-]+)*$/.test(cave || '')) throw new Error('cave cible invalide');
+  const cible = 'caves/' + cave;
+  if (cible === RACINE) throw new Error('la cave cible est celle-ci');
+  const a2 = AP.initializeApp(CFG.firebase, 'copie-' + Date.now());
+  try {
+    const au2 = F.initializeAuth(a2, { persistence: F.inMemoryPersistence });
+    if (CFG.anonyme) await F.signInAnonymously(au2); else await F.signInWithEmailAndPassword(au2, email, mdp);
+    const db2 = F.getFirestore(a2);
+    if (!(await F.getDocs(F.query(F.collection(db2, cible + '/vins'), F.limit(1)))).empty)
+      return 'Arrêt : la cave cible contient déjà des vins. Rien n\'a été copié.';
+    const src = { salles: etat.salles || [], rayonnages: etat.rayonnages || [], textures: etat.textures || {} };
+    const lot = [];   // [ref, données | null pour supprimer]
+    for (const c of INSTALL) {
+      const ids = new Set(Array.isArray(src[c]) ? src[c].map(x => x.id) : Object.keys(src[c]));
+      (await F.getDocs(F.collection(db2, cible + '/' + c))).forEach(d => { if (!ids.has(d.id)) lot.push([d.ref, null]); });
+      for (const id of ids) lot.push([F.doc(db2, cible + '/' + c + '/' + id), copie(Array.isArray(src[c]) ? src[c].find(x => x.id === id) : src[c][id])]);
+    }
+    lot.push([F.doc(db2, cible + '/meta/etat'), { reglages: copie(etat.reglages || {}) }, true]);
+    for (let i = 0; i < lot.length; i += 400) {   // 500 opérations au plus par lot Firestore
+      const b = F.writeBatch(db2);
+      lot.slice(i, i + 400).forEach(([r, d, fusion]) => d === null ? b.delete(r) : fusion ? b.set(r, d, { mergeFields: ['reglages'] }) : b.set(r, d));
+      await b.commit();
+    }
+    const n = c => (Array.isArray(src[c]) ? src[c].length : Object.keys(src[c]).length);
+    return `Copié vers « ${cave} » : ${n('salles')} pièce(s), ${n('rayonnages')} rayonnage(s), ${n('textures')} texture(s), réglages.`;
+  } finally { AP.deleteApp(a2).catch(() => {}); }
 }
 pastille.onclick = () => utilisateur ? fenetreCompte() : fenetreConnexion();
 
@@ -3176,7 +3222,7 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
 (async () => {
   try {
     const [app, fs, au] = await Promise.all(['app', 'firestore', 'auth'].map(m => import('./firebase/firebase-' + m + '.js')));
-    F = { ...fs, ...au };
+    F = { ...fs, ...au }; AP = app;
     const appli = app.initializeApp(CFG.firebase);
     db = fs.initializeFirestore(appli, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }), ignoreUndefinedProperties: true });
     // connexion gardée sur l'appareil : localStorage d'abord (fiable dans l'appli installée sur iPhone, où IndexedDB perdait la session),
