@@ -257,6 +257,8 @@
   .v3-barre button.on { background: var(--accent); border-color: var(--accent); }
   .v3::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(12,6,4,.55)); }   /* vignette, comme une photo */
   .v3-barre, .v3-bulle { z-index: 2; }
+  /* cave frigo à part : pas d'outils de pièce (placement, plan 2D, ambiance du sol et des murs) */
+  body.salle-frigo #btnRay, body.salle-frigo #modesCave, body.salle-frigo #v-cave .row > .hint, body.salle-frigo [data-v3=amb] { display: none !important; }
   /* ===== iPhone ===== */
   @media (max-width: 640px) {
     input, select, textarea { font-size: 16px; }   /* sous 16 px, Safari iOS zoome sur le champ touché */
@@ -1464,6 +1466,7 @@ function rCave() {
   if (!etat.salles.find(s => s.id === salleSel)) salleSel = etat.salles[0].id;
   if (rayOuvert && !rayById(rayOuvert)) rayOuvert = null;
   if (raySel && !rayById(raySel)) raySel = null;
+  document.body.classList.toggle('salle-frigo', etat.salles.find(x => x.id === salleSel)?.type === 'frigo');   // cave frigo : pas d'outils de pièce
   $('#salle').innerHTML = etat.salles.map(s => `<option value="${s.id}" ${s.id === salleSel ? 'selected' : ''}>${esc(s.nom)}</option>`).join('');
   const occ = occIndex(), rech = rechercheCave(occ);
   $('#bandeau').innerHTML = deplacement ? `<div class="bandeau">Déplacement de <b>${esc(nomCourt(vinById(deplacement.vin)))}</b> depuis <span class="code">${esc(adresse(deplacement.p))}</span> : ouvrez la case de destination puis « Déposer ici ». <button class="small" id="annulDep">Annuler</button></div>` : '';
@@ -1471,7 +1474,7 @@ function rCave() {
   const en3D = webglOk() && (!modeImplant || etat.reglages.vueCave !== 'plan' || !!rayOuvert);
   $('#modesCave').hidden = !webglOk();
   document.querySelectorAll('#modesCave button').forEach(b => b.classList.toggle('on', b.dataset.mode === (en3D ? '3d' : 'plan')));
-  if (en3D) r3d(occ, rech); else if (rayOuvert) rRayon(occ, rech); else rSol(occ, rech);
+  if (en3D || (webglOk() && document.body.classList.contains('salle-frigo'))) r3d(occ, rech); else if (rayOuvert) rRayon(occ, rech); else rSol(occ, rech);
   rResultats(rech);
   rPanneau(occ);
   rRanger(occ);
@@ -1620,9 +1623,10 @@ function rRayon(occ, rech) {
 function rPanneau(occ) {
   const el = $('#cavePanel');
   if (!modeImplant && !(rayOuvert && compSel)) return resumeConsult(el, occ);
+  const s = etat.salles.find(x => x.id === salleSel);
+  if (s.type === 'frigo' && !raySel) raySel = etat.rayonnages.find(r => r.salle === s.id)?.id || null;   // cave frigo : on règle directement l'armoire, jamais la pièce
   if (rayOuvert && compSel) return panneauCase(el, occ);
   if (raySel) return panneauRayon(el);
-  const s = etat.salles.find(x => x.id === salleSel);
   el.innerHTML = `<h3>Pièce</h3><div class="fgrid etroit">
     <label class="wide">Nom<input data-s="nom" value="${esc(s.nom)}"></label>
     <label>Largeur (m)<input data-s="largeur" type="number" min="1" step="0.1" value="${s.largeur}"></label>
@@ -1657,6 +1661,7 @@ function lireCase(el, prefixe, base) {
 function signalerPerte() { const n = nettoyerPositions(); if (n) alert(`${n} bouteille(s) n'ont plus de place à leur adresse : elles passent en « à ranger ».`); }
 function panneauRayon(el) {
   const r = rayById(raySel), fr = r.style === 'frigo';   // cave frigo : clayettes × bouteilles par clayette, rien d'autre à régler
+  const sf = etat.salles.find(x => x.id === r.salle), seul = sf?.type === 'frigo';   // frigo à part (cuisine, garage) : ni pièce, ni placement
   el.innerHTML =`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Rayonnage ${esc(r.code)}</h3><button class="small primary" id="ouvrirRay">Voir de face</button></div>
     <p class="hint">${occRay(r)}/${capaRay(r)} bouteilles · ${r.colonnes * r.niveaux * r.faces} cases</p>
     <div class="fgrid etroit">
@@ -1668,12 +1673,16 @@ function panneauRayon(el) {
       <label>Profondeur (m)<input data-r="profondeur" type="number" min="0.1" step="0.05" value="${r.profondeur}"></label>
       <label>Hauteur (m)<input data-r="hauteur" type="number" min="0.2" step="0.05" value="${r.hauteur}"></label>
       <label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>
-      <label class="wide">Pièce<select data-r="salle">${etat.salles.map(s => `<option value="${s.id}" ${s.id === r.salle ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>
+      ${seul ? '' : `<label class="wide">Pièce<select data-r="salle">${etat.salles.filter(s => s.type !== 'frigo').map(s => `<option value="${s.id}" ${s.id === r.salle ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>`}
     </div>
     ${fr ? `<div class="fgrid etroit" id="defCase"><label>Rangées de bouteilles par clayette<input data-d="prof" type="number" min="1" max="4" value="${r.defaut.prof || 1}"></label></div>`
       : `<h3>Dans chaque case</h3><div class="fgrid etroit" id="defCase">${champsCase(r.defaut, 'd')}</div>`}
     <p class="hint">${Object.keys(r.cases).length ? Object.keys(r.cases).length + ' case(s) réglée(s) différemment (à modifier depuis la vue du rayonnage).' : 'Pour une case différente, ouvrez le rayonnage et cliquez dessus.'}</p>
-    <div class="row"><button class="small" id="rotRay">↻ Tourner</button><button class="small" id="dupRay">⧉ Dupliquer</button><button class="small" id="etqRay">🏷 Étiquettes</button><button class="small" id="supRay">Supprimer</button></div>`;
+    <div class="row">${seul ? '' : '<button class="small" id="rotRay">↻ Tourner</button><button class="small" id="dupRay">⧉ Dupliquer</button>'}<button class="small" id="etqRay">🏷 Étiquettes</button><button class="small" id="supRay">${seul ? 'Supprimer cette cave frigo' : 'Supprimer'}</button></div>`;
+  if (seul) {   // le nom de la cave frigo se règle ici, à la place du code
+    el.querySelector('.fgrid').insertAdjacentHTML('afterbegin', `<label class="wide">Nom de la cave frigo<input id="nomFrigo" value="${esc(sf.nom)}"></label>`);
+    $('#nomFrigo').onchange = e => { sf.nom = e.target.value.trim() || sf.nom; sauver(); rCave(); };
+  }
   el.querySelectorAll('[data-r]').forEach(i => i.onchange = () => {
     const k = i.dataset.r;
     if (k === 'code') { const v = i.value.trim().toUpperCase(); if (v && !etat.rayonnages.some(x => x !== r && x.code === v)) r.code = v; else alert('Code vide ou déjà utilisé.'); }
@@ -1686,14 +1695,16 @@ function panneauRayon(el) {
   });
   $('#defCase').onchange = () => { r.defaut = lireCase($('#defCase'), 'd', r.defaut); signalerPerte(); sauver(); rCave(); };
   $('#ouvrirRay').onclick = () => { rayOuvert = r.id; faceSel = 'A'; compSel = null; rCave(); };
-  $('#rotRay').onclick = () => { r.rot = (r.rot + 90) % 360; const s = etat.salles.find(x => x.id === r.salle), [w, h] = dimsSol(r); r.x = Math.min(r.x, Math.max(0, s.largeur - w)); r.y = Math.min(r.y, Math.max(0, s.profondeur - h)); sauver(); rCave(); };
-  $('#dupRay').onclick = () => { const c = nouveauRayonnage(etat, { ...JSON.parse(JSON.stringify(r)), id: uid(), code: prochainCode(), x: r.x + .2, y: r.y + .2 }); raySel = c.id; sauver(); rCave(); };
+  if (!seul) $('#rotRay').onclick = () => { r.rot = (r.rot + 90) % 360; const s = etat.salles.find(x => x.id === r.salle), [w, h] = dimsSol(r); r.x = Math.min(r.x, Math.max(0, s.largeur - w)); r.y = Math.min(r.y, Math.max(0, s.profondeur - h)); sauver(); rCave(); };
+  if (!seul) $('#dupRay').onclick = () => { const c = nouveauRayonnage(etat, { ...JSON.parse(JSON.stringify(r)), id: uid(), code: prochainCode(), x: r.x + .2, y: r.y + .2 }); raySel = c.id; sauver(); rCave(); };
   $('#etqRay').onclick = () => etiquettes([r]);
   $('#supRay').onclick = () => {
     const n = occRay(r);
-    if (!confirm(`Supprimer le rayonnage ${r.code} ?${n ? ` Ses ${n} bouteilles restent dans « Mes vins », à ranger.` : ''}`)) return;
+    if (!confirm(`Supprimer ${seul ? `la cave frigo « ${sf.nom} »` : `le rayonnage ${r.code}`} ?${n ? ` Ses ${n} bouteilles restent dans « Mes vins », à ranger.` : ''}`)) return;
     etat.vins.forEach(v => v.positions = v.positions.filter(p => p.ray !== r.id));
-    etat.rayonnages = etat.rayonnages.filter(x => x !== r); raySel = null; rayOuvert = null; sauver(); rCave();
+    etat.rayonnages = etat.rayonnages.filter(x => x !== r); raySel = null; rayOuvert = null;
+    if (seul && !etat.rayonnages.some(x => x.salle === sf.id)) { etat.salles = etat.salles.filter(x => x !== sf); salleSel = null; }
+    sauver(); rCave();
   };
 }
 function panneauCase(el, occ) {
@@ -2826,7 +2837,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 16:33";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 16:38";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
