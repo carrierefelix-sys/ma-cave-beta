@@ -790,6 +790,8 @@ addEventListener('error', function (e) { var t = e.target;
       <label>Millésime<input name="millesime" type="number" min="1900" max="2100" inputmode="numeric"></label>
       <label>Couleur<select name="couleur"></select></label>
       <label>Quantité *<input name="quantite" type="number" min="0" value="1" required inputmode="numeric"></label>
+      <!-- format visible (Félix, 20/12/2026 : « ranger des formats de bouteilles différents ») ; les valeurs enregistrées restent celles d'avant -->
+      <label>Format<select name="format"><option value="75 cl">Bouteille (75 cl)</option><option value="37,5 cl">Demi-bouteille (37,5 cl)</option><option value="150 cl (magnum)">Magnum (1,5 L)</option><option value="300 cl">Jéroboam (3 L)</option><option value="600 cl">Mathusalem (6 L)</option></select></label>
       <label>Prix d'achat unitaire (€)<input name="prixAchat" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <!-- une seule commande photo : à l'ajout, « Photographier l'étiquette » (etiquette.js) la prend et remplit photoTmp ; ce bouton sert à modifier ou changer la photo -->
       <div class="wide photo-champ"><img id="photoPrev" class="photo-prev" alt="" hidden>
@@ -808,7 +810,6 @@ addEventListener('error', function (e) { var t = e.target;
       <label>Valeur estimée unitaire (€)<input name="valeur" type="number" min="0" step="0.01" inputmode="decimal"></label>
       <label>Date d'achat<input name="dateAchat" type="date"></label>
       <label>Fournisseur<input name="fournisseur" list="dl-fournisseur"></label>
-      <label>Format<select name="format"><option>75 cl</option><option>37,5 cl</option><option>150 cl (magnum)</option><option>300 cl</option></select></label>
       <label class="wide">Notes<textarea name="notes" rows="2"></textarea></label>
     </div></details>
     <p class="hint" id="gardeHint"></p>
@@ -1059,7 +1060,9 @@ const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLow
 const texte = v => norm([v.nom, v.domaine, v.appellation, v.region, v.cepages, v.millesime, v.fournisseur].join(' '));
 const fmtDate = d => d ? new Date(d).toLocaleDateString('fr-FR') : '';
 const vinById = id => etat.vins.find(v => v.id === id);
-const nomCourt = v => `${v.nom}${v.millesime ? ' ' + v.millesime : ''}`;
+const NOMS_FORMAT = { '37,5 cl': 'demi-bouteille', '150 cl (magnum)': 'magnum', '300 cl': 'jéroboam', '600 cl': 'mathusalem' };
+const nomFormat = v => NOMS_FORMAT[v.format] || (v.format && !/^75\s*cl$/i.test(v.format) ? v.format : '');   // vide pour la 75 cl
+const nomCourt = v => `${v.nom}${v.millesime ? ' ' + v.millesime : ''}${nomFormat(v) ? ' · ' + nomFormat(v) : ''}`;
 // nom cliquable : ouvre la fiche du vin (détails, emplacements, dégustations, historique)
 const lienVin = (v, txt) => `<button type="button" class="link" data-fiche="${v.id}" title="Voir la fiche"><b>${esc(txt || nomCourt(v))}</b></button>`;
 document.addEventListener("click", e => { const b = e.target.closest("[data-fiche]"); if (b) { e.stopPropagation(); voirFiche(b.dataset.fiche); } }, true);
@@ -1185,8 +1188,8 @@ function sortirBouteille(v, p, mouvement) {   // p : position précise, ou null 
   etat.mouvements.push({ date: aujourdhui(), vin: v.id, type: 'sortie', qte: 1, prix: valeurU(v), ...mouvement });
 }
 
-window.SOURCES_DONNEES = [ { "nom": "INAO via data.gouv.fr (appellations françaises et communes de leurs aires)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Registre eAmbrosia de la Commission européenne (appellations des autres pays de l'UE)", "licence": "CC BY 4.0", "lien": "https://creativecommons.org/licenses/by/4.0/deed.fr" }, { "nom": "Candiago et al. 2022, Scientific Data, doi:10.1038/s41597-022-01513-0 (cépages autorisés par AOP, état 2021)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Wikipédia FR (fiches de domaines, listes des classements)", "licence": "CC BY-SA 4.0", "lien": "https://creativecommons.org/licenses/by-sa/4.0/deed.fr" }, { "nom": "Wikidata (domaines)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Annuaire des exploitations HVE, ministère de l'Agriculture", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Professionnels engagés en bio, Agence Bio", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Répertoire SIRENE de l'INSEE (sociétés de culture de la vigne et de vinification)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "X-Wines, doi:10.3390/bdcc7010020 (cuvées et avis d'amateurs)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Wine Enthusiast, jeu winemag-data (notes et fenêtres de garde, faits seulement)", "licence": "CC BY-NC-SA 4.0", "lien": "https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr" }, { "nom": "Prix de marché relevés une fois par mois, pour les seules bouteilles de la cave (usage privé, conditions de chaque site) : Nicolas, Cavissima, Grands Bourgognes, Comptoir des Millésimes, Julien de Savignac, La Cave Spirituelle, Alsace à Boire, PetitesCaves, Simplement Vin, Champmarket, Union de Producteurs de Saint-Émilion, Cave de Tain, Plaimont, Champagne Nicolas Feuillatte, Ader (enchères), Tajan (enchères)", "licence": "Usage privé", "lien": "" }, { "nom": "Indice des prix à la consommation « Vin », INSEE (revalorisation du prix d'achat quand aucun prix n'est relevé)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "PaddleOCR PP-OCRv5 (PaddlePaddle), modèles de lecture du texte des étiquettes, convertis en ONNX par RapidOCR", "licence": "Apache 2.0", "lien": "https://github.com/PaddlePaddle/PaddleOCR" }, { "nom": "onnxruntime-web 1.31.1 (Microsoft), moteur d'exécution des modèles de lecture des étiquettes", "licence": "MIT", "lien": "https://github.com/microsoft/onnxruntime" }, { "nom": "Textures Poly Haven", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" } ];
-var CAT_APP = [], CAT_DOM = [], CAT_COM = [];   // remplis par catalogue.js, chargé à la demande ; absent : catalogue vide
+window.SOURCES_DONNEES = [ { "nom": "INAO via data.gouv.fr (appellations françaises et communes de leurs aires)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Registre eAmbrosia de la Commission européenne (appellations des autres pays de l'UE)", "licence": "CC BY 4.0", "lien": "https://creativecommons.org/licenses/by/4.0/deed.fr" }, { "nom": "Candiago et al. 2022, Scientific Data, doi:10.1038/s41597-022-01513-0 (cépages autorisés par AOP, état 2021)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Wikipédia FR (fiches de domaines, listes des classements)", "licence": "CC BY-SA 4.0", "lien": "https://creativecommons.org/licenses/by-sa/4.0/deed.fr" }, { "nom": "Wikidata (domaines)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Annuaire des exploitations HVE, ministère de l'Agriculture", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Professionnels engagés en bio, Agence Bio", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Répertoire SIRENE de l'INSEE (sociétés de culture de la vigne et de vinification)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Climats et lieux-dits de Bourgogne, VITACEAE (data.gouv.fr, décembre 2026 ; d'après INAO, cadastre Etalab, IGN)", "licence": "CC BY 4.0", "lien": "https://creativecommons.org/licenses/by/4.0/deed.fr" }, { "nom": "DATAtourisme, ADN Tourisme (caves et domaines ouverts à la visite, fiches des offices de tourisme et agences départementales ; mise à jour du 20/12/2026)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "X-Wines, doi:10.3390/bdcc7010020 (cuvées et avis d'amateurs)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Wine Enthusiast, jeu winemag-data (notes et fenêtres de garde, faits seulement)", "licence": "CC BY-NC-SA 4.0", "lien": "https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr" }, { "nom": "Prix de marché relevés une fois par mois, pour les seules bouteilles de la cave (usage privé, conditions de chaque site) : Nicolas, Cavissima, Grands Bourgognes, Comptoir des Millésimes, Julien de Savignac, La Cave Spirituelle, Alsace à Boire, PetitesCaves, Simplement Vin, Champmarket, Union de Producteurs de Saint-Émilion, Cave de Tain, Plaimont, Champagne Nicolas Feuillatte, Ader (enchères), Tajan (enchères)", "licence": "Usage privé", "lien": "" }, { "nom": "Indice des prix à la consommation « Vin », INSEE (revalorisation du prix d'achat quand aucun prix n'est relevé)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "PaddleOCR PP-OCRv5 (PaddlePaddle), modèles de lecture du texte des étiquettes, convertis en ONNX par RapidOCR", "licence": "Apache 2.0", "lien": "https://github.com/PaddlePaddle/PaddleOCR" }, { "nom": "onnxruntime-web 1.31.1 (Microsoft), moteur d'exécution des modèles de lecture des étiquettes", "licence": "MIT", "lien": "https://github.com/microsoft/onnxruntime" }, { "nom": "Textures Poly Haven", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" } ];
+var CAT_APP = [], CAT_DOM = [], CAT_COM = [], CAT_LIEU = [];   // remplis par catalogue.js (CAT_LIEU : climats et lieux-dits, pour la reconnaissance d'étiquette), chargé à la demande ; absent : catalogue vide
 /* Fichiers de données chargés à la demande (formulaire d'ajout, fiche) et non au lancement : environ 50 Mo de mémoire en moins sur iPhone (20/12/2026).
    Le service worker les garde en cache : ils se chargent aussi hors ligne. */
 const DONNEES = {}, CHARGEURS = [];
@@ -1427,7 +1430,7 @@ function emplacementCourt(v) {
   return `<span class="code">${esc(cases[0])}</span>${cases.length > 1 ? ` <span class="muted">+${cases.length - 1}</span>` : ''}${nonRangees(v) ? ` <span class="muted">(${nonRangees(v)} à ranger)</span>` : ''}`;
 }
 const COLS = {
-  nom: ['Vin', v => `${v.photo ? `<img class="thumb" src="${v.photo}" alt="">` : ''}${dot(v.couleur)}${lienVin(v, v.nom)}<div class="muted" style="font-size:12px">${esc([v.domaine, v.appellation].filter(Boolean).join(' · '))}</div>`, v => v.nom.toLowerCase()],
+  nom: ['Vin', v => `${v.photo ? `<img class="thumb" src="${v.photo}" alt="">` : ''}${dot(v.couleur)}${lienVin(v, v.nom)}<div class="muted" style="font-size:12px">${esc([v.domaine, v.appellation, nomFormat(v)].filter(Boolean).join(' · '))}</div>`, v => v.nom.toLowerCase()],
   region: ['Région', v => esc(v.region), v => v.region || ''],
   millesime: ['Millésime', v => v.millesime || 'NM', v => v.millesime || 0],
   phase: ['Phase', v => tagPhase(phase(v)), v => ['jeune', 'pret', 'apogee', 'declin', 'inconnu'].indexOf(phase(v))],
@@ -1746,7 +1749,7 @@ function blocCritiques(v) {   // pour le formulaire et la fiche
 const COUL_CAT = { rouge: 'rouge', blanc: 'blanc', rose: 'rose', effervescent: 'effervescent', liquoreux: 'liquoreux' };
 let catPret = false;   // catalogue.js chargé (ou échoué : catalogue vide)
 function chargerCatalogue() { return chargerFichier('catalogue.js').then(() => { if (catPret) return; catPret = true;
-  CAT_APP ||= []; CAT_DOM ||= []; CAT_COM ||= [];
+  CAT_APP ||= []; CAT_DOM ||= []; CAT_COM ||= []; CAT_LIEU ||= [];
   for (const d of CAT_DOM) { d.p ??= 'France';   // pays omis dans le fichier quand c'est la France
     if (d.c != null && !d.a && CAT_COM[d.c]) d.a = CAT_COM[d.c].map(i => CAT_APP[i].n); } }); }   // appellations possibles de la commune (partagées)
 CHARGEURS.push(chargerCatalogue);
@@ -1849,6 +1852,8 @@ function ouvrirForm(id, dupliquer) {
   let v = id ? vinById(id) : { pays: 'France', couleur: 'rouge', quantite: 1, format: '75 cl', dateAchat: aujourdhui() };
   if (dupliquer) v = { ...v, millesime: null, quantite: 1, dateAchat: aujourdhui(), valeur: null };
   CHAMPS.forEach(c => { if (f[c]) f[c].value = v[c] ?? ''; });
+  if (v.format && f.format.value !== v.format) f.format.add(new Option(v.format, v.format, true, true));   // un format importé hors liste (ex. 50 cl) n'est pas perdu à l'enregistrement
+  if (!f.format.value) f.format.value = '75 cl';
   formAjout = !id; photoTmp = v.photo || null; montrerPhoto();
   $('#dlgTitre').textContent = dupliquer ? 'Dupliquer : nouveau millésime ou nouvel achat' : id ? 'Modifier : ' + nomCourt(v) : 'Ajouter un vin';
   $('#dlgHisto').innerHTML = editId ? histoVin(v) : '';
@@ -2057,7 +2062,7 @@ function rResultats(rech) {
       return `<button class="link code" data-ray-res="${rf}">${esc(typeof codeFace === 'function' ? codeFace(r, face) : r.code)} · ${n} bouteilles</button>`;
     }).join(' ');
     // désignation complète (Félix, 20/12/2026 : « j'ai qu'une partie de la désignation du vin ») ; le mot tapé est surligné, et un champ non affiché qui a trouvé le vin est ajouté
-    const q = rech.q, titre = [v.domaine && !norm(v.nom).includes(norm(v.domaine)) ? v.domaine : '', v.nom, v.millesime].filter(Boolean).join(' ');
+    const q = rech.q, titre = [v.domaine && !norm(v.nom).includes(norm(v.domaine)) ? v.domaine : '', v.nom, v.millesime].filter(Boolean).join(' ') + (nomFormat(v) ? ' · ' + nomFormat(v) : '');
     const autres = [v.appellation, v.region, v.cepages].filter(Boolean);
     const vu = norm([titre, ...autres].join(' ')).includes(q) ? [] : [['fournisseur', v.fournisseur]].filter(([, x]) => x && norm(x).includes(q));
     const nr = nonRangees(v);
@@ -2449,6 +2454,34 @@ const AMBIANCES = {"sol": [{"id": "tomettes", "nom": "Tomettes", "m": 1.6}, {"id
 const VERRE = { rouge: '#16220f', blanc: '#5d6a24', rose: '#e39aa2', effervescent: '#102413', liquoreux: '#b97a1e', autre: '#3d3d3d' };
 const CAPSULE = { rouge: '#6a1230', blanc: '#e4d08a', rose: '#ec9db5', effervescent: '#d8b54c', liquoreux: '#a5611a', autre: '#9a9a9a' };
 const RB = .037, LB = .30;          // rayon et longueur d'une bouteille de 75 cl
+// formats (Félix, 20/12/2026 : « ranger des formats de bouteilles différents ») : diamètre et longueur relatifs à la 75 cl, d'après les cotes courantes
+const FORMATS = [[37.5, .84, .83], [75, 1, 1], [150, 1.4, 1.17], [300, 1.67, 1.5], [600, 2.1, 1.85]];
+function formatB(v) {
+  const cl = parseFloat(String(v.format || '75').replace(',', '.')) || 75;
+  const f = FORMATS.reduce((a, b) => Math.abs(Math.log(b[0] / cl)) < Math.abs(Math.log(a[0] / cl)) ? b : a);
+  return { kr: f[1], kl: f[2] };
+}
+// formes : bordelaise (épaule marquée), bourguignonne (épaule longue), champenoise (verre épais, bague), flûte d'Alsace
+const FORMES = { bord: { R: .0374, y1: .04, y2: .102, rc: .0148 }, bourg: { R: .0400, y1: -.025, y2: .098, rc: .0150 },
+  champ: { R: .0435, y1: -.03, y2: .088, rc: .0158, bague: .0188 }, flute: { R: .0355, y1: -.065, y2: .100, rc: .0145 } };
+function formeB(v) {
+  const t = norm((v.region || '') + ' ' + (v.appellation || ''));
+  if (v.couleur === 'effervescent' || /champagne|cremant/.test(t)) return 'champ';
+  if (/alsace/.test(t)) return 'flute';
+  if (/bordeaux|bordelais|medoc|graves|emilion|pomerol|pessac|sauternes|sud-ouest|bergerac|cahors|madiran/.test(t)) return 'bord';
+  if (/bourgogne|beaujolais|rhone|loire|jura|savoie|chablis|provence|languedoc/.test(t)) return 'bourg';
+  return v.couleur === 'rouge' ? 'bord' : 'bourg';
+}
+function profilB(f) {   // demi-profil (rayon, hauteur) d'une 75 cl de 30 cm, fond creux (piqûre) compris
+  const { R, y1, y2, rc, bague } = f, k = R / .0374;
+  const p = [[0, -.128], [.012 * k, -.131], [.022 * k, -.139], [.029 * k, -.147], [R - .004, -.15], [R - .0012, -.1485], [R - .0002, -.144], [R, -.13], [R, y1]];
+  for (let i = 1; i <= 14; i++) { const t = i / 14, e = (1 - Math.cos(t * Math.PI)) / 2; p.push([R - (R - rc) * e, y1 + (y2 - y1) * t]); }
+  p.push([rc - .0002, .13], [rc - .0001, .139]);
+  if (bague) p.push([bague, .1405], [bague, .1475], [rc + .001, .15]); else p.push([rc + .002, .1405], [rc + .0024, .143], [rc + .0024, .1475], [rc + .0014, .15]);
+  p.push([0, .15]);
+  return p.map(([r, y]) => new THREE.Vector2(r, y));
+}
+const lin = c => new THREE.Color(c).convertSRGBToLinear();   // r147 lit '#rrggbb' comme une valeur linéaire : le verre paraissait vert pâle, la capsule rose
 const G3 = { ok: null };
 const ctl = { target: null, r: 9, th: .6, ph: .95, goal: null };
 
@@ -2519,15 +2552,34 @@ function texteAjuste(g, t, x, y, max) {
   const w = g.measureText(t).width; if (w <= max) return g.fillText(t, x, y);
   g.save(); g.translate(x, y); g.scale(max / w, 1); g.fillText(t, 0, 0); g.restore();
 }
-function texEtiquette(v) {   // étiquette enroulée autour de la bouteille animée (texte centré = côté -z)
-  return texCanvas(512, 256, (g, w, h) => {
-    g.fillStyle = '#f3ead8'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = '#9b7b45'; g.lineWidth = 3; g.strokeRect(w * .29, 16, w * .42, h - 32);
+// étiquette de la bouteille sortie, enroulée sur un cylindre de 10 cm de haut (centre de l'image = côté -z, tourné vers la caméra).
+// Seule l'étiquette est opaque : le reste de l'image est transparent et laisse voir le verre.
+function texEtiquette(v, f) {
+  const tour = 2 * Math.PI * (f.R + .0007), W = 1024, H = Math.round(W * .1 / tour), pxm = W / tour;   // pixels par mètre (le même en largeur et en hauteur)
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+  const papier = (lw, lh) => { const x = (W - lw) / 2, y = (H - lh) / 2; g.fillStyle = '#f1e8d4'; g.fillRect(x, y, lw, lh); return [x, y]; };
+  const dessinee = () => {   // sans photo : étiquette dessinée, sobre
+    const lw = .068 * pxm, lh = .085 * pxm, [x, y] = papier(lw, lh);
+    g.strokeStyle = '#9b7b45'; g.lineWidth = 3; g.strokeRect(x + 10, y + 10, lw - 20, lh - 20); g.lineWidth = 1; g.strokeRect(x + 17, y + 17, lw - 34, lh - 34);
     g.textAlign = 'center'; g.fillStyle = '#3a2329';
-    g.font = 'bold 30px Georgia, serif'; texteAjuste(g, v.nom, w / 2, 96, w * .38);
-    g.font = 'italic 19px Georgia, serif'; texteAjuste(g, v.domaine && v.domaine !== v.nom ? v.domaine : (v.appellation || ''), w / 2, 134, w * .38);
-    g.font = 'bold 36px Georgia, serif'; g.fillStyle = '#7a1f3d'; g.fillText(v.millesime || '', w / 2, 196);
-  });
+    g.font = `bold ${Math.round(lh * .11)}px Georgia, serif`; texteAjuste(g, v.nom, W / 2, y + lh * .36, lw * .8);
+    g.font = `italic ${Math.round(lh * .075)}px Georgia, serif`; texteAjuste(g, v.domaine && v.domaine !== v.nom ? v.domaine : (v.appellation || ''), W / 2, y + lh * .52, lw * .8);
+    g.font = `bold ${Math.round(lh * .13)}px Georgia, serif`; g.fillStyle = '#7a1f3d'; g.fillText(v.millesime || '', W / 2, y + lh * .78);
+    t.needsUpdate = true;
+  };
+  if (!v.photo) { dessinee(); return t; }
+  const im = new Image();
+  im.onload = () => {   // la photo garde ses proportions : 9 cm de haut au plus, et jamais plus de 45 % du tour de la bouteille (au-delà, elle fuit dans la courbure)
+    let lh = .09, lw = lh * im.width / im.height; if (lw > tour * .45) { lw = tour * .45; lh = lw * im.height / im.width; }
+    const [x, y] = papier(lw * pxm, lh * pxm); g.drawImage(im, x, y, lw * pxm, lh * pxm);
+    const o = g.createLinearGradient(x, 0, x + lw * pxm, 0);   // bords de l'étiquette un peu plus sombres : le papier épouse le verre
+    o.addColorStop(0, 'rgba(0,0,0,.18)'); o.addColorStop(.12, 'rgba(0,0,0,0)'); o.addColorStop(.88, 'rgba(0,0,0,0)'); o.addColorStop(1, 'rgba(0,0,0,.18)');
+    g.fillStyle = o; g.fillRect(x, y, lw * pxm, lh * pxm);
+    t.needsUpdate = true; G3.sale = true;
+  };
+  im.onerror = dessinee; im.src = v.photo;
+  return t;
 }
 function etiquette3D(texte, h, devant = true) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
@@ -2550,6 +2602,7 @@ function init3D() {
   ren.setPixelRatio(Math.min(devicePixelRatio, 2));
   ren.outputEncoding = T.sRGBEncoding; ren.toneMapping = T.ACESFilmicToneMapping; ren.toneMappingExposure = .95;
   ren.shadowMap.enabled = true; ren.shadowMap.type = T.PCFSoftShadowMap;
+  ren.shadowMap.autoUpdate = false;   // ombres recalculées seulement quand la scène change (G3.ombres), pas à chaque mouvement de caméra : moitié moins de travail par image
   el.prepend(ren.domElement);
   const scene = new T.Scene(); scene.fog = new T.Fog(0x1e1513, 20, 50);
   const cam = new T.PerspectiveCamera(45, 1, .03, 120);
@@ -2557,19 +2610,21 @@ function init3D() {
   const pm = new T.PMREMGenerator(ren); scene.environment = pm.fromScene(sceneStudio(), .04).texture; pm.dispose();
   // ambiance de cave : peu de lumière d'ensemble, ce sont les ampoules qui font des flaques chaudes
   scene.add(new T.HemisphereLight(0xffe6c8, 0x120c09, .12));
-  const sun = new T.DirectionalLight(0xffe2c4, .85); sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.00025; sun.shadow.normalBias = .012; sun.shadow.radius = 3;
+  const sun = new T.DirectionalLight(0xffe2c4, .85); sun.castShadow = true; const tOmbre = matchMedia('(pointer: coarse)').matches ? 2048 : 4096; sun.shadow.mapSize.set(tOmbre, tOmbre);   // téléphone : 16 Mo au lieu de 64 sun.shadow.bias = -.00025; sun.shadow.normalBias = .012; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
-  const prof = [[0, -.128], [.012, -.131], [.022, -.139], [.029, -.147], [.0335, -.15], [.0362, -.1485], [.0372, -.144], [.0374, -.13], [.0374, .04]];
-  for (let i = 1; i <= 14; i++) { const k = i / 14, e = (1 - Math.cos(k * Math.PI)) / 2; prof.push([.0374 - (.0374 - .0148) * e, .04 + .062 * k]); }
-  prof.push([.0146, .13], [.0147, .139], [.0168, .1405], [.0172, .143], [.0172, .1475], [.0162, .15], [0, .15]);
-  const lathe = prof.map(([r, y]) => new T.Vector2(r, y));
+  // bouteilles : par forme, une géométrie légère pour les rayonnages (des centaines d'exemplaires) et une fine pour la bouteille sortie, vue de près
+  const bout = {};
+  for (const [k, f] of Object.entries(FORMES)) {
+    const lc = f.champ || k === 'champ' ? .078 : .054, rcap = (f.bague || f.rc + .0024) + .0006;
+    bout[k] = { f, verre: new T.LatheGeometry(profilB(f), 28), verreFin: new T.LatheGeometry(profilB(f), 72),
+      capsule: new T.CylinderGeometry(rcap - .0004, rcap, lc, 40, 1).translate(0, .151 - lc / 2, 0),
+      etiquette: new T.CylinderGeometry(f.R + .0007, f.R + .0007, .1, 72, 1, true).translate(0, -.075 + Math.max(0, f.y1 + .04) * .3, 0) };
+  }
   Object.assign(G3, {
     el, ren, scene, cam, sun, ray: new T.Raycaster(),
     geo: {
       boite: new T.BoxGeometry(1, 1, 1), cyl: new T.CylinderGeometry(1, 1, 1, 10), tube: new T.CylinderGeometry(1, 1, 1, 26, 1, true),
-      tore: new T.TorusGeometry(1, .07, 6, 30), verre: new T.LatheGeometry(lathe, 48),
-      capsule: new T.CylinderGeometry(.0168, .0176, .054, 40, 1).translate(0, .1242, 0),
-      etiquette: new T.CylinderGeometry(.0378, .0378, .1, 40, 1, true).translate(0, -.045, 0),
+      tore: new T.TorusGeometry(1, .07, 6, 30), bout,
       aretes: new T.EdgesGeometry(new T.BoxGeometry(1, 1, 1)), ampoule: new T.SphereGeometry(.045, 16, 12)
     },
     mat: {
@@ -2618,7 +2673,7 @@ function init3D() {
   const cv = ren.domElement, gl = ren.getContext(); G3.extPerte = gl.getExtension('WEBGL_lose_context');
   cv.addEventListener('webglcontextrestored', () => {   // three a déjà tout réinitialisé ; seule la carte d'environnement (rendue, pas une image) est à refaire
     const pm2 = new T.PMREMGenerator(ren); scene.environment?.dispose(); scene.environment = pm2.fromScene(sceneStudio(), .04).texture; pm2.dispose();
-    G3.restauration = false; G3.sale = true;
+    G3.restauration = false; G3.sale = true; G3.ombres = true;
   });
   document.addEventListener('visibilitychange', veille3D);
   requestAnimationFrame(boucle3D);
@@ -2736,14 +2791,14 @@ function structure3D(r, g, M) {
     for (let j = 0; j <= r.niveaux; j++) boite('bois', M, 0, base + j * ch, 0, L + .04, .025, D);
   }
 }
-function emplacement3D(g, face, col, niv, cfg, pos) {   // position d'une bouteille dans sa case (repère du rayonnage)
+function emplacement3D(g, face, col, niv, cfg, pos, rf = 1, kl = 1) {   // position d'une bouteille dans sa case (repère du rayonnage) ; rf, kl : rayon et longueur relatifs (format, forme)
   const n = g.n(face), fz = g.fz(face), cx = g.cx(face, col);
   let w0 = g.cw, ybase = fondCase(g, niv), h0 = g.ch - (ybase - g.yb(niv)) - .005, x, y, sc, d;
   if (g.st === 'tubes') { const rt = Math.min(g.cw, g.ch) / 2 * .97; w0 = h0 = rt * 1.6; ybase = g.yb(niv) + g.ch / 2 - rt; }
   if (cfg.type === 'alveoles') {
     const cap = cfg.cap || 1, w = w0 / cap, i = pos % cap;
-    sc = Math.min(1, .92 * Math.min(w, h0) / (2 * RB)); d = Math.floor(pos / cap);
-    x = cx + n * (-w0 / 2 + (i + .5) * w); y = ybase + RB * sc;
+    sc = Math.min(1, .92 * Math.min(w, h0) / (2 * RB * rf)); d = Math.floor(pos / cap);   // raccourci : un magnum trop gros pour l'alvéole y est réduit, il ne déborde pas
+    x = cx + n * (-w0 / 2 + (i + .5) * w); y = ybase + RB * rf * sc;
   } else {   // casier en vrac : bouteilles couchées en pyramide
     sc = Math.min(1, .92 * Math.min(w0, h0) / (2 * RB));
     const dia = 2 * RB * sc, per = Math.max(1, Math.floor(w0 / dia)), rows = Math.max(1, Math.floor((h0 - dia) / (dia * .87)) + 1), lens = [];
@@ -2752,9 +2807,10 @@ function emplacement3D(g, face, col, niv, cfg, pos) {   // position d'une boutei
     d = Math.floor(pos / parCouche); let k = pos % parCouche, row = 0;
     while (k >= lens[row]) { k -= lens[row]; row++; }
     const off = row % 2 && per > 1 ? dia / 2 : 0;
-    x = cx + n * (-per * dia / 2 + dia / 2 + off + k * dia); y = ybase + dia / 2 + row * dia * .87;
+    // raccourci : la pyramide est calculée pour des 75 cl ; un grand format y est posé au même endroit, posé sur le même fond
+    x = cx + n * (-per * dia / 2 + dia / 2 + off + k * dia); y = ybase + dia / 2 * Math.max(1, rf) + row * dia * .87;
   }
-  return { x, y, z: fz + n * (.012 - LB / 2 * sc - d * LB * sc * 1.02), sc, n };
+  return { x, y, z: fz + n * (.012 - LB / 2 * sc * kl - d * LB * sc * 1.02), sc, n };
 }
 function caisses3D(g, M, face, col, niv, cfg, cont) {
   const n = g.n(face), fz = g.fz(face), cx = g.cx(face, col), yb = fondCase(g, niv), nb = cfg.nb || 1, cap = cfg.cap || 6;
@@ -2776,7 +2832,7 @@ function caisses3D(g, M, face, col, niv, cfg, cont) {
 }
 function signature3D() {
   const s = etat.salles.find(x => x.id === salleSel), rs = etat.rayonnages.filter(r => r.salle === salleSel), ids = new Set(rs.map(r => r.id));
-  return JSON.stringify([s, rs]) + etat.vins.map(v => v.couleur + v.positions.filter(p => ids.has(p.ray)).map(p => p.ray + p.face + p.col + '.' + p.niv + '.' + p.pos).join(',')).join('|');
+  return JSON.stringify([s, rs]) + etat.vins.map(v => v.couleur + (v.format || '') + formeB(v) + v.positions.filter(p => ids.has(p.ray)).map(p => p.ray + p.face + p.col + '.' + p.niv + '.' + p.pos).join(',')).join('|');
 }
 function vider3D(grp) {
   if (!grp) return;
@@ -2856,9 +2912,8 @@ function construire3D() {
     const fil = new T.Mesh(G3.geo.cyl, G3.mat.metal); fil.scale.set(.003, .3, .003); fil.position.set(x, 2.45, z); grp.add(fil);
   }
   }
-  const m =Math.max(s.largeur, s.profondeur);
-  G3.sun.position.set(s.largeur * .2, 7, s.profondeur * .35);
-  Object.assign(G3.sun.shadow.camera, { left: -m * .8, right: m * .8, top: m * .8, bottom: -m * .8, near: .5, far: 20 }); G3.sun.shadow.camera.updateProjectionMatrix();
+  G3.dirSoleil = new T.Vector3(s.largeur * .2, 7, s.profondeur * .35);
+  cadrerOmbres(null, s); G3.ombres = true;
   // rayonnages, cases, bouteilles : un groupe par rayonnage (pour masquer ceux qui gênent la vue)
   const occ = occIndex(); G3.bouteilles = []; G3.cellules = []; G3.parCase = new Map(); G3.rays = [];
   const inst = (rg, geo, mat, list, couleur, ombre = true) => {
@@ -2880,8 +2935,9 @@ function construire3D() {
       if (cfg.type === 'caisse') { caisses3D(g, M, face, col, niv, cfg, cont); continue; }
       const refs = [];
       for (const o of cont) {
-        const e = emplacement3D(g, face, col, niv, cfg, o.p.pos), mm = mloc(M, e.x, e.y, e.z, e.sc, e.sc, e.sc, n * Math.PI / 2);
-        const ref = { m: mm, v: o.v, p: o.p, sc: e.sc, dir: new T.Vector3(0, 0, n).applyQuaternion(qR), pos: new T.Vector3(), quat: new T.Quaternion() };
+        const fo = formeB(o.v), { kr, kl } = formatB(o.v), rf = kr * FORMES[fo].R / .0374;   // rf : rayon relatif à la bordelaise de 75 cl
+        const e = emplacement3D(g, face, col, niv, cfg, o.p.pos, rf, kl), mm = mloc(M, e.x, e.y, e.z, e.sc * kr, e.sc * kl, e.sc * kr, n * Math.PI / 2);
+        const ref = { m: mm, v: o.v, p: o.p, sc: e.sc, fo, kr, kl, rf, dir: new T.Vector3(0, 0, n).applyQuaternion(qR), pos: new T.Vector3(), quat: new T.Quaternion() };
         mm.decompose(ref.pos, ref.quat, new T.Vector3());
         bt.push(ref); refs.push(ref);
       }
@@ -2891,9 +2947,12 @@ function construire3D() {
     inst(rg, G3.geo.cyl, G3.mat.metal, L3.tiges);
     if (L3.traverses.length) inst(rg, L3.geoT, G3.mat.bois, L3.traverses).userData.geoJetable = true;
     inst(rg, G3.geo.tube, G3.mat.tube, L3.tubes); inst(rg, G3.geo.tore, G3.mat.tube, L3.tores, null, false);
-    const mV = inst(rg, G3.geo.verre, G3.mat.verre, bt, b => VERRE[b.v.couleur] || VERRE.autre, true);
-    const mC = inst(rg, G3.geo.capsule, G3.mat.capsule, bt, b => CAPSULE[b.v.couleur] || CAPSULE.autre, false);
-    bt.forEach((b, i) => { b.mV = mV; b.mC = mC; b.i = i; });
+    for (const fo of Object.keys(FORMES)) {   // un lot d'instances par forme
+      const l = bt.filter(b => b.fo === fo); if (!l.length) continue;
+      const mV = inst(rg, G3.geo.bout[fo].verre, G3.mat.verre, l, b => lin(VERRE[b.v.couleur] || VERRE.autre), true);
+      const mC = inst(rg, G3.geo.bout[fo].capsule, G3.mat.capsule, l, b => lin(CAPSULE[b.v.couleur] || CAPSULE.autre), false);
+      l.forEach((b, i) => { b.mV = mV; b.mC = mC; b.i = i; });
+    }
     const mCell = inst(rg, G3.geo.boite, G3.mat.cellule, cells, null, false);
     if (mCell) { mCell.receiveShadow = false; mCell.userData.cells = cells; }
     const box = new T.Box3();
@@ -2907,6 +2966,16 @@ function construire3D() {
     G3.bouteilles.push(...bt); G3.cellules.push(...cells);
   }
   if (G3.anim) { if (G3.bouteilles.some(b => b.p === G3.anim.b.p)) masquer3D(G3.anim.b.p, true); else terminerAnim3D(); }
+}
+// la zone des ombres : toute la pièce, ou seulement le rayonnage ouvert (ombres bien plus nettes de près, même carte d'ombre)
+function cadrerOmbres(box, s) {
+  const sun = G3.sun, c = new THREE.Vector3(); let m;
+  if (box) { box.getCenter(c); const t = box.getSize(new THREE.Vector3()); m = Math.max(t.x, t.y, t.z) * .75 + .6; }
+  else { m = Math.max(s.largeur, s.profondeur) * .8; }
+  sun.target.position.copy(c); sun.target.updateMatrixWorld();
+  sun.position.copy(c).add(G3.dirSoleil);
+  Object.assign(sun.shadow.camera, { left: -m, right: m, top: m, bottom: -m, near: .5, far: 20 }); sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.radius = box ? 4 : 3; G3.ombres = true;
 }
 function masquerObstacles() {   // cache les rayonnages placés entre la caméra et le rayonnage ouvert
   G3.cam.updateMatrixWorld();
@@ -2922,7 +2991,7 @@ function masquer3D(p, cache) {
   const b = (G3.bouteilles || []).find(b => b.p === p); if (!b || !b.mV) return;
   const m = cache ? new THREE.Matrix4().makeScale(0, 0, 0) : b.m;
   for (const im of [b.mV, b.mC]) { im.setMatrixAt(b.i, m); im.instanceMatrix.needsUpdate = true; }
-  G3.sale = true;
+  G3.sale = true; G3.ombres = true;
 }
 function surligner3D(rech) {
   for (const x of G3.rays) if (x.lab) x.lab.visible = x.r.id !== rayOuvert;   // l'étiquette du rayonnage ouvert masquerait la vue
@@ -2938,8 +3007,9 @@ function surligner3D(rech) {
   }
   // repères des colonnes et des niveaux de la face ouverte
   const s = etat.salles.find(x => x.id === r.salle), g = geoRay(r), M = matRay(r, s), n = g.n(faceSel), h = Math.min(.07, g.cw * .45);
-  for (let c = 1; c <= r.colonnes; c++) { const e = etiquette3D(lettreCol(c), h); e.position.copy(new T.Vector3(g.cx(faceSel, c), g.H + .06, g.fz(faceSel) + n * .03).applyMatrix4(M)); grp.add(e); }
-  for (let v = 1; v <= r.niveaux; v++) { const e = etiquette3D(String(numNiv(r, v)), Math.min(.07, g.ch * .45)); e.position.copy(new T.Vector3(n * (-g.L / 2 - .1), g.yb(v) + g.ch / 2, g.fz(faceSel) + n * .03).applyMatrix4(M)); grp.add(e); }
+  const rep = G3.reperes = new T.Group(); grp.add(rep);   // repères masqués quand une bouteille est sortie (ils passaient devant elle), voir boucle3D
+  for (let c = 1; c <= r.colonnes; c++) { const e = etiquette3D(lettreCol(c), h); e.position.copy(new T.Vector3(g.cx(faceSel, c), g.H + .06, g.fz(faceSel) + n * .03).applyMatrix4(M)); rep.add(e); }
+  for (let v = 1; v <= r.niveaux; v++) { const e = etiquette3D(String(numNiv(r, v)), Math.min(.07, g.ch * .45)); e.position.copy(new T.Vector3(n * (-g.L / 2 - .1), g.yb(v) + g.ch / 2, g.fz(faceSel) + n * .03).applyMatrix4(M)); rep.add(e); }
 }
 
 /* ---------- caméra ---------- */
@@ -2987,8 +3057,10 @@ function boucle3D(now) {
     ctl.target.lerpVectors(a.target, b.target, e); ctl.r = a.r + (b.r - a.r) * e; ctl.th = a.th + (b.th - a.th) * e; ctl.ph = a.ph + (b.ph - a.ph) * e;
     if (k >= 1) ctl.goal = null; actif = true;
   }
-  if (animer3D(now)) actif = true;
+  if (animer3D(now)) { actif = true; G3.ombres = true; }   // la bouteille sortie bouge : son ombre suit
+  if (G3.ombres) { G3.ren.shadowMap.needsUpdate = true; G3.ombres = false; actif = true; }
   if (!actif) return;
+  if (G3.reperes) G3.reperes.visible = !(G3.anim && G3.anim.obj);
   placerCamera(); masquerObstacles(); G3.ren.render(G3.scene, G3.cam);
 }
 function deplacer3D(dx, dy) {   // translation de la cible, parallèle au sol
@@ -3044,7 +3116,7 @@ function cliquer3D(e) {
   // la bouteille visée : la plus proche du rayon, mesurée sur son axe
   let best = null, bd = Infinity;
   for (const b of G3.parCase.get(c.k) || []) {
-    const a = b.pos.clone().addScaledVector(b.dir, -LB / 2 * b.sc), z = b.pos.clone().addScaledVector(b.dir, LB / 2 * b.sc), d = Math.sqrt(G3.ray.ray.distanceSqToSegment(a, z));
+    const a = b.pos.clone().addScaledVector(b.dir, -LB / 2 * b.sc * b.kl), z = b.pos.clone().addScaledVector(b.dir, LB / 2 * b.sc * b.kl), d = Math.sqrt(G3.ray.ray.distanceSqToSegment(a, z)) / b.rf;
     if (d < bd) { bd = d; best = b; }
   }
   const ouvert = rayOuvert === c.r.id && faceSel === c.face;
@@ -3088,10 +3160,13 @@ function demarrerAnim3D(b) {
   bulle3D(b);
   if (mode === 'aucune') return;
   const obj = new T.Group();
-  const verre = new T.Mesh(G3.geo.verre, G3.mat.verre.clone()); verre.material.color.set(VERRE[b.v.couleur] || VERRE.autre);
-  const caps = new T.Mesh(G3.geo.capsule, G3.mat.capsule.clone()); caps.material.color.set(CAPSULE[b.v.couleur] || CAPSULE.autre);
-  const etq = new T.Mesh(G3.geo.etiquette, new T.MeshStandardMaterial({ map: texEtiquette(b.v), roughness: .7, envMapIntensity: .4 }));
-  obj.add(verre, caps, etq); obj.position.copy(b.pos); obj.quaternion.copy(b.quat); obj.scale.setScalar(b.sc);
+  const gb = G3.geo.bout[b.fo], corps = new T.Group(); corps.scale.set(b.kr, b.kl, b.kr);   // le format agrandit la bouteille ; obj ne porte que l'échelle de l'animation
+  const verre = new T.Mesh(gb.verreFin, G3.mat.verre.clone()); verre.material.color.copy(lin(VERRE[b.v.couleur] || VERRE.autre));
+  const caps = new T.Mesh(gb.capsule, G3.mat.capsule.clone()); caps.material.color.copy(lin(CAPSULE[b.v.couleur] || CAPSULE.autre));
+  // l'étiquette : la photo prise du vin, plaquée sur le verre (Félix, 20/12/2026), sinon une étiquette dessinée ; autour, le verre reste visible
+  const etq = new T.Mesh(gb.etiquette, new T.MeshStandardMaterial({ map: texEtiquette(b.v, gb.f), alphaTest: .5, roughness: .62, envMapIntensity: .35 }));
+  verre.castShadow = caps.castShadow = etq.castShadow = true;
+  corps.add(verre, caps, etq); obj.add(corps); obj.position.copy(b.pos); obj.quaternion.copy(b.quat); obj.scale.setScalar(b.sc);
   G3.scene.add(obj); A.obj = obj; masquer3D(b.p, true);
   A.mid = b.pos.clone().addScaledVector(b.dir, mode === 'pivoter' ? .4 : .2);
   A.de = { p: b.pos.clone(), q: b.quat.clone(), s: b.sc };
@@ -3136,7 +3211,7 @@ function terminerAnim3D() {
   const A = G3.anim; if (!A) return;
   if (A.obj) {
     G3.scene.remove(A.obj);
-    A.obj.children.forEach(m => { if (m.material.map) m.material.map.dispose(); m.material.dispose(); });
+    A.obj.traverse(m => { if (!m.material) return; if (m.material.map) m.material.map.dispose(); m.material.dispose(); });
     masquer3D(A.b.p, false);
   }
   G3.anim = null; $('#v3bulle').hidden = true; G3.sale = true;
@@ -3148,7 +3223,9 @@ function r3d(occ, rech) {
   const m = $('#caveMain');
   if (G3.el.parentNode !== m) { m.innerHTML = ''; m.appendChild(G3.el); redim3D(); }
   if (G3.salle !== salleSel) { G3.salle = salleSel; G3.sig = null; G3.vise = null; terminerAnim3D(); if (!$('#v3amb').hidden) rAmbiance(); }
-  const sig = signature3D(); if (sig !== G3.sig) { G3.sig = sig; construire3D(); }
+  const sig = signature3D(); if (sig !== G3.sig) { G3.sig = sig; construire3D(); G3.cleOmbre = null; }
+  const ro = rayOuvert && rayById(rayOuvert), cleO = ro ? ro.id : '';
+  if (cleO !== G3.cleOmbre) { G3.cleOmbre = cleO; const x = ro && G3.rays.find(x => x.r.id === ro.id); cadrerOmbres(x ? x.box : null, etat.salles.find(s => s.id === salleSel)); }
   surligner3D(rech);
   const r = rayOuvert && rayById(rayOuvert);
   $('#v3titre').textContent = r ? `Rayonnage ${r.code}${r.faces > 1 ? ' · ' + nomCote(r, faceSel) : ''} · ${STYLES[r.style]?.nom || ''}` : etat.salles.find(s => s.id === salleSel).nom;
@@ -3645,7 +3722,7 @@ var ETQ = (() => {
     const lu = m => m.length < 3 || /^\d+$/.test(m) ? L.pos.has(m) : !!t(m);
     // appellations lues en entier (les plus longues d'abord) ; leurs mots ne servent plus à lire un nom de domaine approché (« MUSCADET » n'est pas « Muscades »)
     const apps = APP.filter(a => a.t.every(lu)).sort((x, y) => y.n.length - x.n.length);
-    const appsLues = new Set(apps.map(a => a.i)), motsApp = new Set(apps.flatMap(a => a.t));
+    const appsLues = new Set(apps.map(a => a.i)), motsApp = new Set(apps.flatMap(a => a.t)), nomsApps = new Set(apps.map(a => a.n));
     exclus = new Set(apps.flatMap(a => a.t.map(m => t(m)?.o)).filter(Boolean)); memo.clear();
     // domaines dont tous les mots distinctifs sont lus
     const vus = new Set(), cands = [];
@@ -3664,8 +3741,10 @@ var ETQ = (() => {
       // nom lu exactement juste après « Château / Domaine… » (« CHÂTEAU DE PEZ », « CHÂTEAU D'YQUEM ») : indice fort, même pour un nom court ;
       // pas après « au château » (« mis en bouteille au château / Pauillac »)
       const exact = r.every(x => x.q === 1), colle1 = exact && g.t.some(m => L.o.some(o => [...PREFIXES].some(p => ['', 'du', 'de', 'des', 'la', 'le'].some(a => o === p + a + m))));
-      const apres = P => g.t.some(m => L.o.some((o, i) => { if (o !== m) return false;
-        let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return P.has(L.o[j]) && L.o[j - 1] !== 'au'; }));
+      // mot du nom juste après « Château… » ; un mot d'appellation ne compte que si tout le nom en est fait (« CHÂTEAU MARGAUX », pas « Château / VENTOUX »)
+      const mNom = g.t.every(m => motsApp.has(m)) ? g.t : g.t.filter(m => !motsApp.has(m));
+      const apres = P => mNom.some(m => L.o.some((o, i) => { if (o !== m) return false;
+        let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return P.has(L.o[j]) && L.o[j - 1] !== 'au' && !nomsApps.has(L.o.slice(j, i + 1).join(' ')); }));   // pas « CHÂTEAU-CHALON », qui est l'appellation
       const adjacent = exact && (colle1 || apres(PREFIXES));
       // nom fait des seuls mots d'une appellation lue : « FAUGÈRES » n'est pas le Château Faugères, « CHÂTEAU … PAUILLAC » pas le Château Pauillac ;
       // sauf s'il suit « Château / Domaine / Clos » (« CHÂTEAU MARGAUX » ; pas « Pierre CELLIER / Côtes du Rhône ») et que le domaine est connu par ses cuvées, une fiche Wikipédia ou un classement (pas Wikidata : « Charlemagne » y est un domaine)
@@ -3709,7 +3788,12 @@ var ETQ = (() => {
     m.forEach(x => { x.phrase = x.n.includes(' ') && (lu1.includes(' ' + x.n + ' ') || lu1.includes(' ' + x.n.replace(/ /g, '') + ' ')); x.r = 2 * x.phrase + x.app; });
     const top = Math.max(0, ...m.map(x => x.r));
     if (!top) return g;
-    const garde = k => { const l = m.filter(x => x.k === k), mx = Math.max(0, ...l.map(x => x.r)); return mx ? l.filter(x => x.r === mx).map(x => x.i) : []; };
+    // les mieux placés seulement (« Vincent Charpentier » lu en entier : pas les cuvées de J. Charpentier) ; s'ils n'ont ni fiche ni cuvée,
+    // on descend d'un niveau (« Château Pétrus » n'a pas de cuvée dans X-Wines, elles sont sous « Pétrus »)
+    let seuil = top;
+    for (const r of [...new Set(m.map(x => x.r))].filter(r => r > 0).sort((a, b) => b - a)) { seuil = r;
+      if (m.some(x => x.r >= r && (x.k === 'cat' || g.cuv.some(c => VX.vins[c][1] === x.i)))) break; }
+    const garde = k => m.filter(x => x.k === k && x.r >= seuil).map(x => x.i);
     const vx = garde('vx'), vs = new Set(vx);
     return { ...g, cat: garde('cat'), vx, cuv: g.cuv.filter(c => vs.has(VX.vins[c][1])), nom: vx.length ? VX.dom[vx[0]] : g.nom,
       phrase: m.some(x => x.phrase), app: m.some(x => x.app) };
@@ -3795,7 +3879,7 @@ var ETQ = (() => {
    Détection des lignes de texte (modèle « det », carte de probabilité DB) puis reconnaissance de chaque ligne (modèle latin, décodage CTC).
    Mêmes réglages que RapidOCR (seuil 0,3, boîtes 0,5, agrandissement 1,6). Fichiers dans ocr/ (voir ocr/LICENCES.txt). Banc d'essai : essais/etiquette. */
 var OCRP = (() => {
-  let det = null, rec = null, dict = null;
+  let det = null, rec = null, dict = null, cadre = null;
   async function init(dossier) {   // dossier des fichiers : moteur onnxruntime, modèles et dictionnaire
     if (det) return;
     ort.env.wasm.wasmPaths = new URL(dossier, location.href).href; ort.env.wasm.numThreads = 1;   // un seul fil : GitHub Pages ne peut pas activer l'isolation cross-origin
@@ -3848,17 +3932,30 @@ var OCRP = (() => {
       const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(sens * Math.PI / 2);
       x.drawImage(img, b.x0, b.y0, bw, bh, -bw / 2, -bh / 2, bw, bh); return c;
     }
-    const lignes = [];
+    const lignes = [], lues = [];
     for (const b of boites) {
       const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
       let r;
       if (bh > bw * 1.5) { const [u, v] = [await ligne(tourne(b, -1), 0, 0, bh, bw), await ligne(tourne(b, 1), 0, 0, bh, bw)]; r = u.conf >= v.conf ? u : v; }
       else r = await ligne(img, b.x0, b.y0, bw, bh);
-      if (r.s && r.conf >= 0.5) lignes.push(r.s);
+      if (r.s && r.conf >= 0.5) { lignes.push(r.s); lues.push(b); }
     }
+    cadre = cadrer(lues, W, H);
     return lignes.join('\n');
   }
-  return { init, lire };
+  // cadre de l'étiquette (pour la photo du vin et la bouteille 3D) : la zone des lignes lues, sans les lignes isolées
+  // (5 % de chaque bord quand il y en a au moins 10), plus une marge ; null si c'est presque toute la photo ou presque rien
+  function cadrer(bs, W, H) {
+    if (bs.length < 2) return null;
+    const q = (k, f) => { const v = bs.map(b => b[k]).sort((a, b) => a - b); return v[Math.round(f * (v.length - 1))]; }, t = bs.length >= 10 ? 0.05 : 0;
+    let x0 = q('x0', t), y0 = q('y0', t), x1 = q('x1', 1 - t), y1 = q('y1', 1 - t);
+    const mx = 0.2 * (x1 - x0) + 0.03 * W, my = 0.15 * (y1 - y0) + 0.03 * H;
+    x0 = Math.max(0, x0 - mx); y0 = Math.max(0, y0 - my); x1 = Math.min(W, x1 + mx); y1 = Math.min(H, y1 + my);
+    const part = (x1 - x0) * (y1 - y0) / (W * H);
+    return part > 0.85 || part < 0.04 ? null : { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
+  }
+  console.assert(cadrer([{ x0: 100, y0: 100, x1: 200, y1: 120 }, { x0: 110, y0: 140, x1: 190, y1: 160 }], 400, 400)?.w === 164, 'cadrer');
+  return { init, lire, cadre: () => cadre };
 })();
 
 /* ---------- écran : « Ajouter un vin » → photo de l'étiquette → vin prérempli, liste à choisir, ou « aucune correspondance ».
@@ -3871,10 +3968,11 @@ if (document.getElementById('etqIn')) (() => {
   const chargerImage = f => new Promise((ok, ko) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ko(new Error('image illisible')); img.src = URL.createObjectURL(f); });
   const chargerOrt = () => ortCharge ??= new Promise((ok, ko) => { const s = document.createElement('script'); s.src = DOSSIER + 'ort.wasm.min.js';
     s.onload = ok; s.onerror = () => { ortCharge = null; ko(new Error('moteur de lecture absent')); }; document.head.appendChild(s); });
-  function photoDuVin(img) {   // même réduction que le champ « Photo de l'étiquette » : 480 px, JPEG 0,7
-    const k = Math.min(1, 480 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); photoTmp = c.toDataURL('image/jpeg', .7); montrerPhoto();
+  function photoDuVin(img, r) {   // même réduction que le champ « Photo de l'étiquette » : 480 px, JPEG 0,7 ; r = cadre de l'étiquette (sinon toute la photo)
+    r ||= { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+    const k = Math.min(1, 480 / Math.max(r.w, r.h)), c = document.createElement('canvas');
+    c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
+    c.getContext('2d').drawImage(img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height); photoTmp = c.toDataURL('image/jpeg', .7); montrerPhoto();
   }
   function element(x) {   // même forme que les résultats de la recherche du catalogue (rCatalogue)
     if (x.t === 'cuv') { const c = cuvee(x.i);
@@ -3895,7 +3993,9 @@ if (document.getElementById('etqIn')) (() => {
       photoDuVin(img);
       await new Promise(r => setTimeout(r, 30));   // laisser s'afficher le message avant le calcul
       await chargerOrt(); await OCRP.init(DOSSIER);
-      texte = await OCRP.lire(img); URL.revokeObjectURL(img.src);
+      texte = await OCRP.lire(img);
+      if (OCRP.cadre()) photoDuVin(img, OCRP.cadre());   // la photo du vin devient l'étiquette recadrée (bouteille 3D, fiche)
+      URL.revokeObjectURL(img.src);
     } catch (err) {
       console.error(err);
       return dire(`Lecture impossible (${esc(err.message || err)}). Saisissez le vin à la main.`, 'alerte');
@@ -3924,7 +4024,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 23:08";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:18";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
