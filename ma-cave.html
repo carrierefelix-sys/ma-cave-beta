@@ -580,10 +580,27 @@ addEventListener('error', function (e) { var t = e.target;
   }
 </style>
 <style>
-  .etq { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 8px; }
-  .etq-btn { position: relative; display: inline-block; }
+  .etq { margin-bottom: 12px; }
+  /* bouton du thème « Le Chai » : carte de verre, médaillon de laiton, titre en Didot (variables du thème, avec des valeurs de repli) */
+  .cat-bloc .etq-btn { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; min-height: 64px;
+    padding: 10px 14px 10px 10px; border-radius: 14px; text-align: left; cursor: pointer; color: var(--ink);
+    border: 1px solid rgba(201,163,91,.45); background: linear-gradient(135deg, rgba(233,207,142,.16), rgba(201,163,91,.04) 65%);
+    box-shadow: inset 0 1px 0 rgba(255,240,220,.10), 0 8px 20px rgba(0,0,0,.28); transition: border-color .2s, background .2s; }
+  .cat-bloc .etq-btn:hover { border-color: var(--or, #c9a35b); background: linear-gradient(135deg, rgba(233,207,142,.24), rgba(201,163,91,.07) 65%); }
+  .cat-bloc .etq-btn:active { transform: translateY(1px); }
+  .etq-btn:focus-within { outline: 2px solid var(--or, #c9a35b); outline-offset: 2px; }
+  .etq-ico { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; color: #1a1110;
+    background: var(--laiton, #c9a35b); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -2px 3px rgba(0,0,0,.18), 0 3px 8px rgba(0,0,0,.4); }
+  .etq-ico svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+  .etq-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .etq-txt b { font: 400 18px/1.15 var(--serif, Georgia, serif); color: var(--ink); }
+  .etq-txt small { font-size: 12.5px; line-height: 1.25; color: var(--muted); }
+  .etq-fl { flex: none; font: 300 28px/1 Georgia, serif; color: var(--or, #c9a35b); }
+  .etq-btn.en-cours { pointer-events: none; }
+  .etq-btn.en-cours .etq-ico { animation: etqPouls 1.3s ease-in-out infinite; }
+  @keyframes etqPouls { 50% { box-shadow: 0 0 0 8px rgba(201,163,91,.18), 0 3px 8px rgba(0,0,0,.4); } }
+  @media (prefers-reduced-motion: reduce) { .etq-btn.en-cours .etq-ico { animation: none; } }
   .etq-fichier { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }   /* pas display:none : certains iPhone n'ouvrent alors plus l'appareil photo */
-  .etq-aide { font-size: 12px; }
   .etq-msg { margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; border-left: 3px solid currentColor; font-size: 14px; background: rgba(127,127,127,.12); }
   .etq-msg.trouve { border-left-color: #3f8f4f; } .etq-msg.alerte { border-left-color: #c0392b; } .etq-msg.choix { border-left-color: #c9a227; }
   .etq-lu { margin-top: 4px; font-size: 12px; } .etq-lu pre { white-space: pre-wrap; margin: 4px 0 0; font-size: 11px; max-height: 120px; overflow: auto; }
@@ -750,7 +767,7 @@ addEventListener('error', function (e) { var t = e.target;
   <form method="dialog" id="frm" autocomplete="off">
     <h2 id="dlgTitre">Ajouter un vin</h2>
     <div id="catBloc" class="cat-bloc">
-      <div class="etq"><label class="btn etq-btn">📷 Photographier l’étiquette<input type="file" id="etqIn" accept="image/*" class="etq-fichier"></label><span class="muted etq-aide">retrouve le vin dans la base et garde la photo</span></div>
+      <div class="etq"><label class="btn etq-btn"><span class="etq-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 8.6c0-.9.7-1.6 1.6-1.6h2.4l1.4-2.1h6.2L16.5 7h2.4c.9 0 1.6.7 1.6 1.6v8.8c0 .9-.7 1.6-1.6 1.6H5.1c-.9 0-1.6-.7-1.6-1.6z"/><circle cx="12" cy="12.8" r="3.5"/><circle cx="17.3" cy="9.7" r=".5"/></svg></span><span class="etq-txt"><b>Photographier l’étiquette</b><small>Retrouve le vin et garde la photo</small></span><span class="etq-fl" aria-hidden="true">›</span><input type="file" id="etqIn" accept="image/*" class="etq-fichier"></label></div>
       <div id="etqMsg" class="etq-msg" hidden></div>
       <label>Chercher dans le catalogue<input id="catQ" autocomplete="off" placeholder="Domaine, château, appellation… (ex. Grange des Pères, Pauillac)"></label>
       <div id="catRes" class="cat-res"></div>
@@ -3487,11 +3504,11 @@ var ETQ = (() => {
   }
   console.assert(lev('vivonni', 'vivonne', 1) === 1 && lev('ioquefori', 'roquefort', 2) === 2 && lev('abc', 'xyz', 1) === 2, 'lev');
 
-  let G = null, VOC = null, APP = null, NOMAPP = null, VCLES = null;   // groupes de domaines (même nom distinctif), vocabulaire mot -> groupes, appellations
+  let CEPM = new Set(), G = null, VOC = null, APP = null, NOMAPP = null, VCLES = null;   // groupes de domaines (même nom distinctif), vocabulaire mot -> groupes, appellations
   function indexer() {
     if (G || !CAT_DOM.length) return;   // pas d'index tant que le catalogue n'est pas chargé, sinon il resterait vide
     // cépages d'un seul mot (« Cave de Chardonnay » n'est pas lu sur « CHARDONNAY ») ; pas « franc » de « Cabernet franc » (Château Franc Mayne)
-    if (typeof VX !== 'undefined') VX.cep.forEach(c => { const m = nrm(c); if (m.length >= 4 && !m.includes(' ')) VIDES.add(m); });
+    if (typeof VX !== 'undefined') VX.cep.forEach(c => { const m = nrm(c); m.split(' ').forEach(x => CEPM.add(x)); if (m.length >= 4 && !m.includes(' ')) VIDES.add(m); });
     G = []; VOC = new Map(); const parCle = new Map();
     const groupe = nom => { const t = [...new Set(mots(nom))]; if (!t.length) return null; const cle = t.slice().sort().join(' ');
       let g = parCle.get(cle); if (!g) { g = { cle, t, nom, cat: [], vx: [], cuv: [] }; parCle.set(cle, g); G.push(g); } return g; };
@@ -3510,10 +3527,10 @@ var ETQ = (() => {
         const n = nrm(v), t = n.split(' ').filter(m => !PETITS.has(m)); if (t.length) { APP.push({ i, n, t }); NOMAPP.set(n, i); } }); });
     VCLES = new Map(); for (const m of VOC.keys()) if (m.length >= 5) for (const c of clesDe(m)) (VCLES.get(c) || VCLES.set(c, []).get(c)).push(m);
   }
-  function corroboreG(g, appsLues, apps) {   // une appellation du domaine (sa fiche ou ses cuvées) est lue elle aussi
+  function corroboreG(g, appsLues, apps, strict) {   // strict : seulement les appellations de la fiche ou des cuvées, pas un nom de cuvée   // une appellation du domaine (sa fiche ou ses cuvées) est lue elle aussi
     const ok = n => { const i = NOMAPP.get(nrm(n)); return i != null && appsLues.has(i) && nrm(n).length >= 5; };
     return g.cat.some(i => appsDe(CAT_DOM[i]).some(ok)) || g.cuv.some(i => VX.vins[i][10] && ok(VX.vins[i][10]))
-      || g.cuv.some(i => apps.some(a => a.n.length >= 5 && nrm(VX.vins[i][0]).includes(a.n)));
+      || !strict && g.cuv.some(i => apps.some(a => a.n.length >= 5 && nrm(VX.vins[i][0]).includes(a.n)));
   }
   const appsDe = d => d.a || (d.c != null && typeof CAT_COM !== 'undefined' && CAT_COM[d.c] ? CAT_COM[d.c].map(i => CAT_APP[i].n) : []);
 
@@ -3521,7 +3538,8 @@ var ETQ = (() => {
   function lire(texte) {
     const o = nrm(texte).split(' ').filter(Boolean);
     const pos = new Map(), paires = new Set(), ajoute = (m, i) => { if (!pos.has(m)) pos.set(m, i); };
-    o.forEach((m, i) => { ajoute(m, i); for (const p of PREFIXES) if (m.length > p.length + 3 && m.startsWith(p)) ajoute(m.slice(p.length), i); });
+    o.forEach((m, i) => { ajoute(m, i); for (const p of PREFIXES) if (m.length > p.length + 3 && m.startsWith(p)) { const r = m.slice(p.length); ajoute(r, i);
+      for (const a of ['du', 'des', 'de', 'la', 'le']) if (r.length > a.length + 3 && r.startsWith(a)) ajoute(r.slice(a.length), i); } });
     o.forEach((m, i) => { const pm = m + (o[i + 1] || ''); if (i + 1 < o.length && pm.length <= 16 && !pos.has(pm)) { ajoute(pm, i); paires.add(pm); } });   // lues exactement seulement
     // lecture approchée : seulement pour les mots qui ne sont pas une mention courante mal lue (« BOUTEITLE » n'est pas « Bouteiller »)
     const cles = new Map(), flous = [...pos.keys()].filter(m => m.length >= 5 && !VIDES.has(m) && !paires.has(m) && !MENTIONS.some(v => v.length >= 5 && lev(m, v, k(v)) <= k(v)));
@@ -3545,7 +3563,7 @@ var ETQ = (() => {
   const S_MIN = 4.5, S_SUR = 5.5, ECART = 0.75;   // seuils, réglés sur le banc d'essai (essais/etiquette/banc)
   function analyser(texte) {
     indexer();
-    const L = lire(texte), memo = new Map();
+    const L = lire(texte), memo = new Map(), lu1 = ' ' + L.o.join(' ') + ' ';
     let exclus = new Set();
     const t = m => { if (!memo.has(m)) memo.set(m, trouve(m, L, exclus)); return memo.get(m); };
     const lu = m => m.length < 3 || /^\d+$/.test(m) ? L.pos.has(m) : !!t(m);
@@ -3568,26 +3586,47 @@ var ETQ = (() => {
       const corrobore = corroboreG(g, appsLues, apps);
       // nom lu exactement juste après « Château / Domaine… » (« CHÂTEAU DE PEZ », « CHÂTEAU D'YQUEM ») : indice fort, même pour un nom court ;
       // pas après « au château » (« mis en bouteille au château / Pauillac »)
-      const exact = r.every(x => x.q === 1), colle1 = exact && g.t.some(m => L.o.some(o => PREFIXES.has([...PREFIXES].find(p => o === p + m))));
+      const exact = r.every(x => x.q === 1), colle1 = exact && g.t.some(m => L.o.some(o => [...PREFIXES].some(p => ['', 'du', 'de', 'des', 'la', 'le'].some(a => o === p + a + m))));
       const adjacent = exact && (colle1 || g.t.some(m => L.o.some((o, i) => { if (o !== m) return false;
         let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return PREFIXES.has(L.o[j]) && L.o[j - 1] !== 'au'; })));
       // nom fait des seuls mots d'une appellation lue : « FAUGÈRES » n'est pas le Château Faugères, « CHÂTEAU … PAUILLAC » pas le Château Pauillac ;
       // sauf s'il suit « Château » (« CHÂTEAU MARGAUX ») et que le domaine est connu par ses cuvées, une fiche Wikipédia ou un classement (pas Wikidata : « Charlemagne » y est un domaine)
       if (g.t.every(m => motsApp.has(m)) && !(adjacent && (g.cuv.length || g.cat.some(i => (RANG_SRC[CAT_DOM[i].src] ?? 5) <= 1)))) continue;
-      cands.push({ g, score: Math.round((score + (adjacent ? 3 : 0)) * 10) / 10, prefixe, corrobore, n, adjacent, r });
+      // nom court lu exactement avec une appellation du domaine (« MABY » … « TAVEL ») : même indice qu'après « Domaine »
+      const court = exact && corrobore && corroboreG(g, appsLues, apps, true) && g.t.length === 1 && !CEPM.has(g.t[0]) && g.t[0].length >= 4 && g.t[0].length <= 5;   // pas « HÉRITIERS » + « POMEROL », ni « PINOT » + « BOURGOGNE »
+      // les domaines du groupe (« Château du Bousquet », « Domaine Bousquet », « Bousquet » HVE…) sont départagés par leur nom complet lu
+      // et par leur appellation lue ; seuls les meilleurs restent (fiches et cuvées)
+      const gr = restreindre(g, lu1, appsLues, apps);
+      // mot lu exactement, et un domaine du groupe a son appellation lue (« BOUSQUET » … « CÔTES DE BOURG ») : proposé en liste, jamais rempli seul
+      const s0 = Math.round((score + (adjacent || court || gr.phrase ? 3 : 0)) * 10) / 10, sc = r.every(x => x.q >= 0.85) && gr.app && s0 < S_MIN ? S_MIN : s0;
+      cands.push({ g: gr, score: sc, prefixe, corrobore, n, adjacent, r });
     }
     // un nom plus complet lu en entier passe devant le nom court qu'il contient (« Gérard Bertrand » devant « Bertrand »)
     // un mot lu exactement appartient au domaine qui porte ce mot : « TALBOT » n'est pas lu « Talabot » quand le Château Talbot est candidat
     const exacts = new Set(cands.filter(d => d.score >= S_MIN && d.r.every(x => x.q === 1) && (d.prefixe || d.corrobore)).flatMap(d => d.g.t));
     const garde = cands.filter(c => c.score >= S_MIN && !cands.some(d => d !== c && d.score >= S_MIN && d.g.t.length > c.g.t.length && c.g.t.every(m => d.g.t.includes(m)))
       && !c.r.some((x, j) => x.q < 1 && exacts.has(x.o)));
-    garde.sort((a, b) => (b.prefixe || b.corrobore) - (a.prefixe || a.corrobore) || b.score - a.score);
+    garde.sort((a, b) => (b.prefixe || b.corrobore) - (a.prefixe || a.corrobore) || b.corrobore - a.corrobore || b.score - a.score);
     // homonymes : un autre domaine dont un mot ne diffère que d'une ou deux lettres du mot lu, et dont une appellation est lue
     // (« MALECOT » lu sur un Château Malescot de Margaux n'est pas sûrement le Vignoble Malecot)
     const rivaux = c => { const r = new Set(); c.g.t.forEach(m => { const o = t(m).o;
-      for (const v of new Set(clesDe(o).flatMap(x => VCLES.get(x) || []))) if (v !== m && lev(v, o, k(v)) <= k(v)) VOC.get(v).forEach(gi => G[gi] !== c.g && r.add(G[gi])); });
+      for (const v of new Set(clesDe(o).flatMap(x => VCLES.get(x) || []))) if (v !== m && lev(v, o, k(v)) <= k(v)) VOC.get(v).forEach(gi => G[gi].cle !== c.g.cle && r.add(G[gi])); });
       return [...r].filter(g => corroboreG(g, appsLues, apps)); };
     return { L, lu, t, apps, motsApp, cands: garde, rivaux, millesime: millesime(L.o) };
+  }
+  function restreindre(g, lu1, appsLues, apps) {
+    const ok = n => { const i = NOMAPP.get(nrm(n)); return i != null && appsLues.has(i) && nrm(n).length >= 5; };
+    const nomN = s => nrm(String(s).replace(/\(.*?\)/g, ''));
+    const m = [...g.cat.map(i => ({ k: 'cat', i, n: nomN(CAT_DOM[i].n), app: appsDe(CAT_DOM[i]).some(ok) })),
+      ...g.vx.map(i => ({ k: 'vx', i, n: nomN(VX.dom[i]), app: g.cuv.some(c => VX.vins[c][1] === i && (VX.vins[c][10] ? ok(VX.vins[c][10]) : apps.some(a => a.n.length >= 5 && nrm(VX.vins[c][0]).includes(a.n)))) }))];   // appellation de la cuvée, ou dans son nom
+    // nom complet lu d'un seul tenant (au moins deux mots : « château du bousquet », pas « bousquet » seul)
+    m.forEach(x => { x.phrase = x.n.includes(' ') && (lu1.includes(' ' + x.n + ' ') || lu1.includes(' ' + x.n.replace(/ /g, '') + ' ')); x.r = 2 * x.phrase + x.app; });
+    const top = Math.max(0, ...m.map(x => x.r));
+    if (!top) return g;
+    const garde = k => { const l = m.filter(x => x.k === k), mx = Math.max(0, ...l.map(x => x.r)); return mx ? l.filter(x => x.r === mx).map(x => x.i) : []; };
+    const vx = garde('vx'), vs = new Set(vx);
+    return { ...g, cat: garde('cat'), vx, cuv: g.cuv.filter(c => vs.has(VX.vins[c][1])), nom: vx.length ? VX.dom[vx[0]] : g.nom,
+      phrase: m.some(x => x.phrase), app: m.some(x => x.app) };
   }
   function millesime(o) {   // une seule année plausible lue (« 2 0 0 6 » compris), sinon rien
     const an = new Date().getFullYear(), ans = new Set();
@@ -3748,7 +3787,7 @@ if (document.getElementById('etqIn')) (() => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     const frm = $('#frm'); millAttente = null; $('#catRes').innerHTML = '';
     dire('Lecture de l’étiquette… <span class="muted">(quelques secondes, plus la première fois)</span>', 'attente');
-    let texte = '';
+    let texte = ''; const bouton = e.target.closest('label'); bouton.classList.add('en-cours');
     try {
       const img = await chargerImage(f);
       photoDuVin(img);
@@ -3758,7 +3797,7 @@ if (document.getElementById('etqIn')) (() => {
     } catch (err) {
       console.error(err);
       return dire(`Lecture impossible (${esc(err.message || err)}). Saisissez le vin à la main.`, 'alerte');
-    }
+    } finally { bouton.classList.remove('en-cours'); }
     if (typeof chargerDonnees === 'function') await chargerDonnees();   // catalogue.js et vins.js se chargent à l'ouverture du formulaire : la photo peut arriver avant
     const r = ETQ.chercher(texte);
     if (r.etat === 'sur') {
@@ -3782,7 +3821,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 20:23";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 22:42";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
