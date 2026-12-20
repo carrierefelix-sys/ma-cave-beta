@@ -2949,6 +2949,18 @@ function viserRayon(r, face, instant) {
   const f = G3.cam.fov * Math.PI / 180, dist = Math.max(g.H * 1.18, (g.L + .3) * 1.1 / G3.cam.aspect) / (2 * Math.tan(f / 2)) + .15;
   viser(c, dist, Math.atan2(dir.x, dir.z), 1.45, instant);
 }
+const deuxTemps = () => matchMedia('(max-width: 640px)').matches && !document.body.classList.contains('implant');
+function viserColonne(r, face, col, dir, instant) {   // la colonne entière, de haut en bas, face à elle
+  const ps = G3.cellules.filter(c => c.r === r && c.face === face && c.col === col).map(c => new THREE.Vector3().setFromMatrixPosition(c.m));
+  if (!ps.length) return viserRayon(r, face, instant);
+  const y = ps.map(p => p.y), h = Math.max(...y) - Math.min(...y) + geoRay(r).ch + .25;
+  const centre = ps.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(ps.length);
+  // raccourci : sur téléphone, le haut (pièce, recherche, titre) et le bas (onglets) couvrent la 3D ; la colonne tient dans ~60 % de la hauteur, un peu sous le centre.
+  // À mesurer sur la page si ces bandes changent.
+  const f = G3.cam.fov * Math.PI / 180, d = Math.max(.9, h / .6 / (2 * Math.tan(f / 2)));
+  centre.y += h * .08;
+  viser(centre, d, Math.atan2(dir.x, dir.z), 1.5, instant);
+}
 function placerCamera() {
   const { target: t, r, th, ph } = ctl;
   G3.cam.position.set(t.x + r * Math.sin(ph) * Math.sin(th), t.y + r * Math.cos(ph), t.z + r * Math.sin(ph) * Math.cos(th));
@@ -2977,9 +2989,10 @@ function evenements3D() {
   const c = G3.ren.domElement, ptrs = new Map(); let gl = null, pinch = null;
   c.addEventListener('contextmenu', e => e.preventDefault());
   c.addEventListener('pointerdown', e => {
-    c.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { c.setPointerCapture(e.pointerId); } catch (x) { /* pointeur déjà relâché */ } ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     gl = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, btn: e.button, shift: e.shiftKey, bouge: false };
-    if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), r: ctl.r, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
+    // deux doigts : le geste reste « à deux doigts » jusqu'à ce que tous soient levés (Félix, 20/12/2026 : la caméra sautait au relâcher)
+    if (ptrs.size >= 2) { gl.deux = gl.bouge = true; const [a, b] = [...ptrs.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), r: ctl.r, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
   });
   c.addEventListener('pointermove', e => {
     if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -2989,7 +3002,7 @@ function evenements3D() {
       deplacer3D(mx - pinch.mx, my - pinch.my); pinch.mx = mx; pinch.my = my;
       gl.bouge = true; ctl.goal = null; G3.sale = true; return;
     }
-    if (!gl) return;
+    if (!gl || gl.deux) return;   // le doigt qui reste après un pincement ne fait rien : ni rotation, ni toucher
     const dx = e.clientX - gl.x, dy = e.clientY - gl.y; gl.x = e.clientX; gl.y = e.clientY;
     if (Math.abs(e.clientX - gl.x0) + Math.abs(e.clientY - gl.y0) > 5) gl.bouge = true;
     if (!gl.bouge) return;
@@ -3012,6 +3025,12 @@ function cliquer3D(e) {
   const hit = G3.ray.intersectObjects((G3.rays || []).filter(x => x.grp.visible && x.cellMesh).map(x => x.cellMesh))[0];
   if (!hit) { if (G3.anim) remettre3D(); return; }
   const c = hit.object.userData.cells[hit.instanceId];
+  // téléphone, en deux temps (Félix, 20/12/2026) : le premier toucher cadre la colonne entière sans rien choisir, le second choisit dans la colonne cadrée
+  const C = G3.colonne;
+  if (deuxTemps() && !(C && C.ray === c.r.id && C.face === c.face && C.col === c.col)) {
+    if (G3.anim) remettre3D();
+    G3.colonne = { ray: c.r.id, face: c.face, col: c.col }; rayOuvert = c.r.id; raySel = c.r.id; faceSel = c.face; compSel = null; rCave(); return;
+  }
   // la bouteille visée : la plus proche du rayon, mesurée sur son axe
   let best = null, bd = Infinity;
   for (const b of G3.parCase.get(c.k) || []) {
@@ -3126,10 +3145,15 @@ function r3d(occ, rech) {
   $('#v3faces').innerHTML = r && r.faces > 1 ? ['A', 'B'].map(f => `<button class="small ${f === faceSel ? 'on' : ''}" data-v3face="${f}">${esc(nomCote(r, f))}</button>`).join(' ') : '';
   $('#v3anim').value = etat.reglages.anim;
   // téléphone : la case choisie vient au centre, de près (Félix, 20/12/2026 : « on ne sait pas où on regarde »)
-  const cel = r && compSel && matchMedia('(max-width: 640px)').matches && !document.body.classList.contains('implant') && G3.cellules.find(c => c.r === r && c.face === compSel.face && c.col === compSel.col && c.niv === compSel.niv);
-  const cle = r ? r.id + faceSel + (cel ? cel.k : '') : '';
+  const cel = r && compSel && deuxTemps() && G3.cellules.find(c => c.r === r && c.face === compSel.face && c.col === compSel.col && c.niv === compSel.niv);
+  if (cel) G3.colonne = { ray: r.id, face: faceSel, col: compSel.col };   // une case choisie (recherche, liste…) : sa colonne compte comme cadrée
+  const C = G3.colonne, col = r && !cel && C && C.ray === r.id && C.face === faceSel && deuxTemps() ? C.col : 0;
+  if (!col && !cel) G3.colonne = null;
+  const cle = r ? r.id + faceSel + (cel ? cel.k : col ? 'c' + col : '') : '';
   if (cle !== G3.vise) { const premier = G3.vise == null; G3.vise = cle;
-    if (cel) { const p = new THREE.Vector3().setFromMatrixPosition(cel.m), dir = new THREE.Vector3(0, 0, geoRay(r).n(faceSel)).applyQuaternion(quatRay(r)); viser(p, 1.1, Math.atan2(dir.x, dir.z), 1.5, premier); }
+    const dir = r && new THREE.Vector3(0, 0, geoRay(r).n(faceSel)).applyQuaternion(quatRay(r));
+    if (cel) { const p = new THREE.Vector3().setFromMatrixPosition(cel.m); viser(p, 1.1, Math.atan2(dir.x, dir.z), 1.5, premier); }
+    else if (col) viserColonne(r, faceSel, col, dir, premier);
     else if (r) viserRayon(r, faceSel, premier); else vueEnsemble(premier); }
   G3.sale = true;
 }
@@ -3594,7 +3618,10 @@ var ETQ = (() => {
       if (exclus.has(o)) continue;
       const d = lev(m, o, k(m)); if (d <= k(m) && (!best || d < best.d)) best = { d, o };
     }
-    return best ? { q: 1 - 0.15 * best.d, p: L.pos.get(best.o), o: best.o } : null;
+    if (best) return { q: 1 - 0.15 * best.d, p: L.pos.get(best.o), o: best.o };
+    // nom coupé au bord de l'étiquette ou de la photo (« DUCRU-BEAUCAI », « Les GRANGET ») : début lu d'au moins 6 lettres d'un nom long
+    if (m.length >= 8) for (const o of L.pos.keys()) if (o.length >= 6 && o.length <= m.length - 2 && !VIDES.has(o) && m.startsWith(o) && !exclus.has(o)) return { q: 0.7, p: L.pos.get(o), o, coupe: true };
+    return null;
   }
 
   const RANG_SRC = { 'Wikipédia': 0, 'Classement': 1, 'Wikidata': 2, 'HVE': 3, 'SIRENE': 4 };
@@ -3639,13 +3666,17 @@ var ETQ = (() => {
       // et par leur appellation lue ; seuls les meilleurs restent (fiches et cuvées)
       const gr = restreindre(g, lu1, appsLues, apps);
       // mot lu exactement, et un domaine du groupe a son appellation lue (« BOUSQUET » … « CÔTES DE BOURG ») : proposé en liste, jamais rempli seul
-      const score = somme(adjacent ? 1 : 0.3), s0 = Math.round((score + (adjacent || court || gr.phrase ? 3 : 0)) * 10) / 10, sc = r.every(x => x.q >= 0.85) && gr.app && s0 < S_MIN ? S_MIN : s0;
+      const score = somme(adjacent ? 1 : 0.3), s0 = Math.round((score + (adjacent || court || gr.phrase ? 3 : 0)) * 10) / 10;
+      // une lettre mal lue juste après « Château… » (« CHATEAU CIVRAE ») : proposé en liste aussi
+      const apresFlou = !exact && r.every(x => x.q >= 0.85) && g.t.some(m => { const o = t(m).o; return L.o.some((w, i) => { if (w !== o) return false;
+        let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return PREF_FORTS.has(L.o[j]) && L.o[j - 1] !== 'au'; }); });
+      const sc = r.every(x => x.q >= 0.85) && (gr.app || apresFlou) && s0 < S_MIN ? S_MIN : s0;
       cands.push({ g: gr, score: sc, prefixe, corrobore, n, adjacent, r });
     }
     // un nom plus complet lu en entier passe devant le nom court qu'il contient (« Gérard Bertrand » devant « Bertrand »)
     // sauf si le mot en plus est celui de l'appellation (« Haut Beyzac » n'est pas lu sur « Château Beyzac, Haut-Médoc »)
     // un mot lu exactement appartient au domaine qui porte ce mot : « TALBOT » n'est pas lu « Talabot » quand le Château Talbot est candidat
-    const exacts = new Set(cands.filter(d => d.score >= S_MIN && d.r.every(x => x.q === 1) && (d.prefixe || d.corrobore)).flatMap(d => d.g.t));
+    const exacts = new Set(cands.filter(d => d.r.every(x => x.q === 1) && (d.score >= S_MIN && (d.prefixe || d.corrobore) || d.g.t.every(m => m.length >= 5))).flatMap(d => d.g.t));   // « LESTAC » n'est pas « Lestiac »
     const garde = cands.filter(c => c.score >= S_MIN && !cands.some(d => d !== c && d.score >= S_MIN && d.g.t.length > c.g.t.length && c.g.t.every(m => d.g.t.includes(m)) && d.g.t.some(m => !c.g.t.includes(m) && !motsApp.has(m)))
       && !c.r.some((x, j) => x.q < 1 && exacts.has(x.o))
       // et un nom qui n'a en plus qu'un mot de l'appellation, sans être lu d'un seul tenant, s'efface devant le nom court (« Château Beyzac / Haut-Médoc »)
@@ -3866,7 +3897,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 23:00";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:05";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
