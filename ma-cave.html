@@ -549,7 +549,6 @@ addEventListener('error', function (e) { var t = e.target;
   }
 </style>
 <script src="catalogue.js"></script>
-<script src="vins.js"></script>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#7a1f3d">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1172,6 +1171,23 @@ function aller(v) {
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('on', s.id === 'v-' + (v === 'implant' ? 'cave' : v)));
   rendre();
 }
+// reprise après un rechargement (supports.js : aller(v) puis reprendreEcran(o)) : pièce, rayonnage, case, fiche ouverte et point de vue 3D
+function etatEcran() {
+  const o = { salle: salleSel, ray: rayOuvert, raySel, face: faceSel, comp: compSel, fiche: $('#dlgFiche').open ? ficheId : null };
+  if (typeof ctl !== 'undefined' && ctl.target) o.cam = { t: ctl.target.toArray().map(x => +x.toFixed(3)), r: +ctl.r.toFixed(3), th: +ctl.th.toFixed(3), ph: +ctl.ph.toFixed(3) };
+  return o;
+}
+function reprendreEcran(o) {
+  if (!o || typeof o !== 'object') return;
+  if (etat.salles.some(s => s.id === o.salle)) salleSel = o.salle;   // tout est vérifié : la cave a pu changer entre-temps (synchro)
+  const r = o.ray && rayById(o.ray);
+  rayOuvert = r && r.salle === salleSel ? r.id : null; raySel = rayById(o.raySel)?.salle === salleSel ? o.raySel : rayOuvert;
+  faceSel = o.face === 'B' ? 'B' : 'A';
+  const c = o.comp; compSel = rayOuvert && c && [...casesDe(rayById(rayOuvert))].some(x => x.face === c.face && x.col === c.col && x.niv === c.niv) ? { face: c.face, col: c.col, niv: c.niv } : null;
+  rendre();
+  const k = o.cam; if (k && typeof ctl !== 'undefined' && ctl.target && [...(k.t || []), k.r, k.th, k.ph].every(Number.isFinite)) { ctl.target.fromArray(k.t); Object.assign(ctl, { r: k.r, th: k.th, ph: k.ph, goal: null }); G3.sale = true; }
+  if (o.fiche && vinById(o.fiche)) voirFiche(o.fiche);
+}
 function rendre() { ({ dash: rDash, vins: rVins, cave: rCave, implant: rCave, pick: rPick, inv: rInv, accords: rAccords, histo: rHisto, data: rData })[vue](); }
 function majBadge() { const n = etat.prelevement.reduce((s, x) => s + x.qte, 0); $('#badgePick').hidden = !n; $('#badgePick').textContent = n; }
 
@@ -1418,6 +1434,9 @@ function bouteilleSvg(v) {
     </g></svg>`;
 }
 function blocProfil(v) {
+  if (!VXok || !catPret) {   // données pas encore chargées : bloc rempli dès qu'elles arrivent
+    chargerDonnees().then(() => { const el = document.querySelector(`[data-profil="${CSS.escape(v.id)}"]`); if (el && (VXok || catPret)) el.outerHTML = blocProfil(v) || ''; });
+    return `<div class="f-bloc" data-profil="${esc(v.id)}"><h3>Profil et avis</h3><p class="muted">Chargement…</p></div>`; }
   const prof = [v.degre ? String(v.degre).replace('.', ',') + ' %' : '', v.corps ? 'corps ' + CORPS[v.corps] : '', v.acidite ? 'acidité ' + ACIDITE[v.acidite] : ''].filter(Boolean).join(' · ');
   const crit = blocCritiques(v, false) + blocReferentiel(v);
   if (!prof && !v.accords && !v.noteCommu && !crit) return '';
@@ -1560,7 +1579,10 @@ function majGardeHint() {
     : d.millesime ? 'Aucune fenêtre de dégustation publiée pour ce vin et ce millésime dans les données de l’appli.' : '';
 }
 /* ---------- cuvées (X-Wines) et critiques (Wine Enthusiast) ---------- */
-const VXok = typeof VX !== 'undefined';
+var VX;   // vins.js, chargé à la demande (voir chargerFichier)
+let VXok = false;
+function chargerVX() { return chargerFichier('vins.js').then(() => { if (VXok || !VX) return; VXok = true; FCcache.clear(); FCdisque = {}; }); }
+CHARGEURS.push(chargerVX);
 let VXcle = null, WEpar = null;
 function indexVX() {
   if (!VXok || VXcle) return;
@@ -1590,19 +1612,25 @@ function texteCritique(c) {
   const f = c.de || c.a ? ` · à boire ${c.de ? 'à partir de ' + c.de : ''}${c.de && c.a ? ' ' : ''}${c.a ? "jusqu'à " + c.a : ''}` : '';
   return `${c.mill || 'NM'}${c.cuv ? ' ' + c.cuv : ''} · ${c.pts}/100 · ${c.critique}${f}`;
 }
-const FCcache = new Map();
+const FCcache = new Map(), FC_CLE = 'maCave.fenetresCritiques';
+// Fenêtres déjà calculées, gardées sur l'appareil : au lancement, les listes n'ont pas besoin de vins.js. Recalculées à chaque chargement de vins.js.
+let FCdisque = (() => { try { return JSON.parse(localStorage.getItem(FC_CLE)) || {}; } catch { return {}; } })(), FCsauve = 0, FCattente = null;
+function noterFC(k, x) { FCdisque[k] = x; clearTimeout(FCsauve); FCsauve = setTimeout(() => { try { localStorage.setItem(FC_CLE, JSON.stringify(FCdisque)); } catch {} }, 500); }
 function fenetreCritique(v) {   // fenêtre citée pour CE millésime, et pour cette cuvée (ou la seule cuvée du domaine dégustée cette année-là)
-  if (!VXok || !v.domaine || !v.millesime) return null;
+  if (!v.domaine || !v.millesime) return null;
   const k = norm(v.domaine) + '|' + norm(v.nom) + '|' + v.millesime;
+  if (!VXok) { if (k in FCdisque) return FCdisque[k];   // vin jamais calculé (nouveau, ou venu d'un autre appareil) : vins.js en arrière-plan, puis réaffichage
+    FCattente ??= chargerVX().then(() => { if (VXok) rendre(); }); return null; }
   if (!FCcache.has(k)) {
     // 1) fenêtre préparée (gardes.csv : fiche du producteur ou critique, relevée pour ce vin et ce millésime)
     const nd = norm(v.domaine), nn = norm(v.nom || '');
     const p = (VX.gp || []).find(g => g[2] === +v.millesime && norm(g[0]) === nd && (!g[1] || nn.includes(norm(g[1]))));
-    if (p) { FCcache.set(k, { de: p[3], a: p[4], src: p[5], lien: p[6] }); return FCcache.get(k); }
+    if (p) { FCcache.set(k, { de: p[3], a: p[4], src: p[5], lien: p[6] }); noterFC(k, FCcache.get(k)); return FCcache.get(k); }
     // 2) fenêtre citée par Wine Enthusiast
     const meme = critiquesDe(v.domaine, v.nom, v.millesime).filter(c => c.mill === +v.millesime), seule = new Set(meme.map(c => norm(c.cuv))).size === 1;
     const c = meme.find(c => (c.de || c.a) && (c.proche > 0 || seule));
     FCcache.set(k, c ? { de: c.de, a: c.a, src: `Wine Enthusiast, ${c.critique} (${c.pts}/100, millésime ${c.mill}${c.cuv ? ', ' + c.cuv : ''})` } : null);
+    noterFC(k, FCcache.get(k));
   }
   return FCcache.get(k);
 }
@@ -2396,7 +2424,22 @@ function init3D() {
   el.addEventListener('change', e => { const i = e.target.closest('[data-amb-imp]'); if (i && i.files[0]) importerTexture(i.files[0], i.dataset.ambImp); });
   ['pointerdown', 'wheel'].forEach(ev => el.querySelector('#v3amb').addEventListener(ev, e => e.stopPropagation()));
   el.querySelector('#v3anim').onchange = e => { etat.reglages.anim = e.target.value; sauver(); };
+  // mémoire graphique rendue quand la 3D n'est pas à l'écran (appli en arrière-plan, ou autre onglet depuis 20 s) : iOS tue moins l'appli ; recréée au retour
+  const cv = ren.domElement, gl = ren.getContext(); G3.extPerte = gl.getExtension('WEBGL_lose_context');
+  cv.addEventListener('webglcontextrestored', () => {   // three a déjà tout réinitialisé ; seule la carte d'environnement (rendue, pas une image) est à refaire
+    const pm2 = new T.PMREMGenerator(ren); scene.environment?.dispose(); scene.environment = pm2.fromScene(sceneStudio(), .04).texture; pm2.dispose();
+    G3.restauration = false; G3.sale = true;
+  });
+  document.addEventListener('visibilitychange', veille3D);
   requestAnimationFrame(boucle3D);
+}
+function veille3D() {
+  const ext = G3.extPerte, gl = G3.ren?.getContext(); if (!ext || !gl) return;
+  const visible = !document.hidden && (vue === 'cave' || vue === 'implant') && G3.el.isConnected;
+  if (visible) G3.vu = performance.now();
+  const perdu = gl.isContextLost();
+  if (!perdu && (document.hidden || (!visible && performance.now() - (G3.vu || 0) > 20000))) ext.loseContext();
+  else if (perdu && visible && !G3.restauration) { G3.restauration = true; ext.restoreContext(); }
 }
 function redim3D() {
   const w = G3.el.clientWidth, h = G3.el.clientHeight; if (!w || !h) return;
@@ -2734,6 +2777,7 @@ function placerCamera() {
 const doux = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
 function boucle3D(now) {
   requestAnimationFrame(boucle3D);
+  veille3D();
   if (!G3.el.isConnected || (vue !== 'cave' && vue !== 'implant')) return;
   let actif = G3.sale; G3.sale = false;
   if (ctl.goal) {
@@ -3286,7 +3330,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:57";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:59";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
