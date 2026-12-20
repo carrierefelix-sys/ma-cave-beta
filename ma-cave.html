@@ -178,11 +178,19 @@
   body.implant #v-cave .sol, body.implant .v3 canvas { outline: 2px dashed #c9a227; outline-offset: -2px; }
   #btnReglages { order: 9; display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 6px; }
   #btnReglages svg { width: 22px; height: 22px; }
-  #btnReglages:hover, body.implant #btnReglages { color: var(--accent); }
+  #btnReglages:hover, body.implant #btnReglages, body.vue-data #btnReglages { color: var(--accent); }
+  header { position: relative; }
+  #menuReglages { position: absolute; right: 12px; top: calc(100% - 4px); z-index: 45; display: flex; flex-direction: column; min-width: 230px; background: var(--card);
+    border: .5px solid var(--or2); box-shadow: 0 14px 36px rgba(40,20,10,.22), inset 0 0 0 3px var(--card), inset 0 0 0 3.5px #ece1cf; padding: 6px; }
+  #menuReglages[hidden] { display: none; }
+  #menuReglages button { border: 0; text-align: left; padding: 12px 14px; font: 400 17px var(--serif); color: var(--ink); }
+  #menuReglages button + button { border-top: .5px solid var(--line); }
+  #menuReglages button:hover { color: var(--accent); background: #f6eedf; }
   header nav { margin-right: auto; }
   .bandeau-cfg { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: .5px solid var(--or2); }
   .bandeau-cfg h2 { margin: 0; }
-  @media (max-width: 640px) { header h1 { margin-right: auto; } #btnReglages span { display: none; } }
+  #btnReglages span { display: none; }   /* icône seule (infobulle « Construction de la cave ») : avec le libellé, l'en-tête passait sur deux lignes */
+  @media (max-width: 640px) { header h1 { margin-right: auto; } }
   .resume-ray { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .resume-ray .barre { flex: 1; height: 6px; border-radius: 3px; background: #eee3e6; overflow: hidden; }
   .resume-ray .barre i { display: block; height: 100%; background: var(--accent); }
@@ -272,7 +280,7 @@
     /* « Plus » : les autres onglets s'ouvrent en grille au-dessus de la barre */
     nav.ouvert { box-shadow: 0 -20px 40px rgba(40,20,10,.25); }
     nav.ouvert button[data-v] { display: flex; }
-    nav.ouvert button[data-v]:not([data-v=cave]):not([data-v=vins]):not([data-v=accords]) { order: 0; width: 33.33%; justify-content: center; padding: 14px 4px; font-size: 15px; border-bottom: .5px solid var(--line); }
+    nav.ouvert button[data-v]:not([data-v=cave]):not([data-v=vins]):not([data-v=accords]) { order: 0; width: 25%; align-self: stretch; align-items: center; justify-content: center; padding: 14px 2px; font-size: 14px; text-align: center; border-bottom: .5px solid var(--line); }
     nav.ouvert .nav-plus { color: var(--accent); }
     /* listes en cartes : une étiquette par ligne au lieu d'un tableau trop large */
     #liste table, #reco table, #histo table { border: 0; background: none; box-shadow: none; }
@@ -313,11 +321,11 @@
     <button data-v="inv">Inventaire</button>
     <button data-v="accords">Accords</button>
     <button data-v="histo">Historique</button>
-    <button data-v="data">Données</button>
     <button data-a="ajout" class="nav-ajout" aria-label="Ajouter un vin"><svg viewBox="0 0 58 58" aria-hidden="true"><path d="M57.8 29L54.5 34.8L53.9 41L51.5 47L46.2 50.6L40.4 52.6L35.4 57.1L29 55.2L22.9 55.9L16.5 54.9L11.8 50.6L8.5 45.3L3.1 41.5L3.5 34.8L1.4 29L.9 22.6L4.1 17L8.5 12.7L11 6.5L17.6 5.4L22.9 2.1L29 .2L35.1 2.1L40.4 5.4L47 6.5L49.5 12.7L53.9 17L57.1 22.6Z" fill="#7a1f3d" stroke="#7a1f3d" stroke-width="2.5" stroke-linejoin="round"/><circle cx="29" cy="29" r="19" fill="none" stroke="#5c142c" stroke-width="1.2"/><circle cx="29" cy="29" r="16.5" fill="none" stroke="#9a3b5a" stroke-width=".6"/><path d="M29 20v18M20 29h18" stroke="#f1d9c4" stroke-width="2.4" stroke-linecap="round"/></svg></button>
     <button data-a="plus" class="nav-plus">Plus</button>
   </nav>
-  <button id="btnReglages" type="button" title="Construction de la cave" aria-label="Construction de la cave"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Construction</span></button>
+  <button id="btnReglages" type="button" title="Réglages" aria-label="Réglages" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Réglages</span></button>
+  <div id="menuReglages" hidden><button data-r="implant">Construction de la cave</button><button data-r="data">Données et sauvegarde</button></div>
 </header>
 
 <main>
@@ -876,6 +884,7 @@ function aller(v) {
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'implant' || v === 'cave') { const ch = modeImplant !== (v === 'implant'); modeImplant = v === 'implant'; document.body.classList.toggle('implant', modeImplant);
     if (ch) { compSel = null; deplacement = null; if (typeof terminerAnim3D === 'function' && typeof G3 !== 'undefined' && G3.el) terminerAnim3D(); } }
+  document.body.classList.toggle('vue-data', v === 'data');   // roue crantée en couleur quand on est dans un de ses écrans
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('on', s.id === 'v-' + (v === 'implant' ? 'cave' : v)));
   rendre();
 }
@@ -1466,7 +1475,9 @@ function rCave() {
   rPanneau(occ);
   rRanger(occ);
 }
-$('#btnReglages').onclick = () => aller(modeImplant ? 'cave' : 'implant');
+$('#btnReglages').onclick = e => { e.stopPropagation(); $('#menuReglages').hidden = !$('#menuReglages').hidden; };
+$('#menuReglages').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { $('#menuReglages').hidden = true; aller(b.dataset.r); } };
+document.addEventListener('click', e => { if (!e.target.closest('#menuReglages')) $('#menuReglages').hidden = true; });
 $('#finImplant').onclick = () => aller('cave');
 $('#salle').onchange = e => { salleSel = e.target.value; raySel = null; rayOuvert = null; compSel = null; rCave(); };
 $('#btnSalle').onclick = () => {
@@ -2813,7 +2824,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 16:22";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 16:26";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -3057,7 +3068,9 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
     F = { ...fs, ...au };
     const appli = app.initializeApp(CFG.firebase);
     db = fs.initializeFirestore(appli, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }), ignoreUndefinedProperties: true });
-    auth = au.getAuth(appli);
+    // connexion gardée sur l'appareil : localStorage d'abord (fiable dans l'appli installée sur iPhone, où IndexedDB perdait la session),
+    // IndexedDB ensuite pour reprendre les sessions déjà ouvertes ; sans popupRedirectResolver (pas d'iframe firebaseapp.com, inutile ici)
+    auth = au.initializeAuth(appli, { persistence: [au.browserLocalPersistence, au.indexedDBLocalPersistence] });
     window.synchroCave = { horsLigne: b => b ? fs.disableNetwork(db) : fs.enableNetwork(db), attendre: () => fs.waitForPendingWrites(db), etat: () => ({ pret, ...etatSyn, derniereErreur }) };   // pour les tests et le dépannage
   } catch (e) { console.warn('Firebase indisponible', e); pastille.textContent = '⚠️ Synchro indisponible'; return; }
   let premiere = true;
