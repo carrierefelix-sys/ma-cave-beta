@@ -3176,7 +3176,9 @@ function demarrerAnim3D(b) {
     A.a = { p: p2, q: o.quaternion.clone(), s: Math.max(1, b.sc) };
   } else A.a = { p: A.mid.clone(), q: b.quat.clone(), s: b.sc };
   Object.assign(A, { phase: 'sortie', t0: performance.now(), d: mode === 'pivoter' ? 1150 : 600 });
-  viser(A.a.p, mode === 'pivoter' ? .75 : 1.1, ctl.th, mode === 'pivoter' ? 1.5 : 1.35);
+  // téléphone : la bulle couvre le bas de l'écran, la caméra vise un peu sous la bouteille pour la montrer en entier au-dessus
+  const vise = A.a.p.clone(); if (deuxTemps()) vise.y -= .09 * Math.max(1, b.sc * b.kl);
+  viser(vise, (mode === 'pivoter' ? .75 : 1.1) * Math.max(1, b.kl), ctl.th, mode === 'pivoter' ? 1.5 : 1.35);
 }
 function poseAnim(A, t) {
   const o = A.obj, de = A.de, a = A.a;
@@ -3191,7 +3193,7 @@ function animer3D(now) {
   else if (A.phase === 'retour') { poseAnim(A, 1 - e); if (k >= 1) { terminerAnim3D(); return true; } }
   else if (A.phase === 'dehors') {
     if (A.mode !== 'pivoter') return false;
-    A.obj.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin((now - A.t0) / 1100) * .45).multiply(A.a.q));
+    A.obj.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin((now - A.t0) / 1100) * .25).multiply(A.a.q));   // léger balancement : l'étiquette reste lisible
   } else if (A.phase === 'boire') {
     const cible = G3.cam.position.clone().lerp(A.depart, .35);
     A.obj.position.lerpVectors(A.depart, cible, e); A.obj.scale.setScalar(A.s0 * (1 - e * .9));
@@ -4024,7 +4026,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 23:18";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:21";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
