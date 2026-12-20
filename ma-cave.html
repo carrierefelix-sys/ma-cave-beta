@@ -3752,7 +3752,7 @@ var ETQ = (() => {
     }
     if (best) return { q: 1 - 0.15 * best.d, p: L.pos.get(best.o), o: best.o };
     // nom coupé au bord de l'étiquette ou de la photo (« DUCRU-BEAUCAI », « Les GRANGET ») : début lu d'au moins 6 lettres d'un nom long
-    if (m.length >= 8) for (const o of L.pos.keys()) if (o.length >= 6 && o.length <= m.length - 2 && !VIDES.has(o) && m.startsWith(o) && !exclus.has(o)) return { q: 0.7, p: L.pos.get(o), o, coupe: true };
+    if (m.length >= 8) for (const o of L.pos.keys()) if (o.length >= 6 && o.length <= m.length - 2 && !VIDES.has(o) && m.startsWith(o) && !exclus.has(o) && !MENTIONS.some(v => v.startsWith(o))) return { q: 0.7, p: L.pos.get(o), o, coupe: true };   // pas « CHATEA » (château coupé)
     return null;
   }
 
@@ -3761,12 +3761,12 @@ var ETQ = (() => {
   const S_MIN = 4.5, S_SUR = 5.5, ECART = 0.75;   // seuils, réglés sur le banc d'essai (essais/etiquette/banc)
   function analyser(texte) {
     indexer();
-    const L = lire(texte), memo = new Map(), lu1 = ' ' + L.o.join(' ') + ' ';
+    const L = lire(texte), memo = new Map(), lu1 = ' ' + L.o.join(' ') + ' ', lignes = String(texte).split('\n').map(l => nrm(l).split(' ').filter(Boolean));
     let exclus = new Set();
     const t = m => { if (!memo.has(m)) memo.set(m, trouve(m, L, exclus)); return memo.get(m); };
     const lu = m => m.length < 3 || /^\d+$/.test(m) ? L.pos.has(m) : !!t(m);
     // appellations lues en entier (les plus longues d'abord) ; leurs mots ne servent plus à lire un nom de domaine approché (« MUSCADET » n'est pas « Muscades »)
-    const apps = APP.filter(a => a.t.every(lu)).sort((x, y) => y.n.length - x.n.length);
+    const apps = APP.filter(a => a.t.every(lu) && a.t.every(m => !t(m) || t(m).q >= 0.85)).sort((x, y) => y.n.length - x.n.length);
     const appsLues = new Set(apps.map(a => a.i)), motsApp = new Set(apps.flatMap(a => a.t)), nomsApps = new Set(apps.map(a => a.n));
     // climat lu en entier (« LES AMOUREUSES ») : ses mots comptent comme ceux d'une appellation, et son appellation est lue
     for (const l of LIEUX) if (l.t.every(m => L.pos.has(m)) && (appsLues.has(l.i) || lu1.includes(' ' + l.c + ' '))) {   // sa commune ou son appellation lue aussi (pas « Aux Croix » sur un Château La Croix des Pins)
@@ -3808,7 +3808,10 @@ var ETQ = (() => {
       const apresFlou = !exact && r.every(x => x.q >= 0.85) && g.t.some(m => { const o = t(m).o; return L.o.some((w, i) => { if (w !== o) return false;
         let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return PREF_FORTS.has(L.o[j]) && L.o[j - 1] !== 'au'; }); });
       const sc = r.every(x => x.q >= 0.85) && (gr.app || apresFlou) && s0 < S_MIN ? S_MIN : s0;
-      cands.push({ g: gr, score: sc, prefixe, corrobore, n, adjacent, r });
+      // nom d'un seul mot suivi, sur sa ligne, d'un mot inexpliqué (« DOMAINE CHRISTIAN MOREAL ») : le nom lu continue, ce n'est peut-être pas ce domaine
+      const suite = g.t.length === 1 && lignes.some(l => { const i = l.indexOf(r[0].o), w = l[i + 1];
+        return i >= 0 && w && w.length >= 4 && !/\d/.test(w) && !motsApp.has(w) && !VIDES.has(w) && !CEPM.has(w) && !g.cuv.some(c => nrm(VX.vins[c][0]).split(' ').includes(w)); });   // pas un cépage ni un mot de ses cuvées
+      cands.push({ g: gr, score: sc, prefixe, corrobore, n, adjacent, r, suite });
     }
     // un nom plus complet lu en entier passe devant le nom court qu'il contient (« Gérard Bertrand » devant « Bertrand »)
     // sauf si le mot en plus est celui de l'appellation (« Haut Beyzac » n'est pas lu sur « Château Beyzac, Haut-Médoc »)
@@ -3887,7 +3890,7 @@ var ETQ = (() => {
       const confirme = c => c.prefixe || c.corrobore || (c.g.t.length >= 2 && c.score >= 2 * S_SUR);
       const meme = (x, y) => x.g.t.every(m => y.g.t.some(n => lev(m, n, k(m)) <= k(m)));   // variante d'écriture du même domaine (« L'Egise Clinet »)
       const devant = !s || meme(s, b) || s.score < ECART * b.score || (b.corrobore && !s.corrobore && b.score >= s.score) || (!confirme(s) && s.score <= b.score);
-      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe);   // nom coupé : jamais rempli seul
+      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe) && !b.suite;   // nom coupé, ou nom qui continue : jamais rempli seul
       const cs = cuvees(b.g, A), cv = cuveeSure(cs), f = ficheDe(b.g);
       if (domSur && cv) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
       if (domSur && !cs.length && f) return { ...res, etat: 'sur', choix: [f] };
@@ -4024,7 +4027,7 @@ if (document.getElementById('etqIn')) (() => {
   }
   function element(x) {   // même forme que les résultats de la recherche du catalogue (rCatalogue)
     if (x.t === 'cuv') { const c = cuvee(x.i);
-      return { t: 'cuv', c, lib: c.nom === c.dom ? c.dom : c.dom + ' — ' + c.nom, src: 'Cuvée · X-Wines', coul: c.coul,
+      return { t: 'cuv', c, lib: c.nom === c.dom ? c.dom : c.dom + ' — ' + c.nom, src: 'Cuvée · ' + (c.src || 'X-Wines'), coul: c.coul,
         sous: [c.app || c.reg, c.pays !== 'FR' ? PAYS(c.pays) : '', c.cep.slice(0, 4).join(', ')].filter(Boolean).join(' · ') }; }
     const d = CAT_DOM[x.i];
     return { t: 'dom', d, lib: d.n, src: 'Domaine · ' + d.src, sous: [d.l, d.r, d.p !== 'France' ? d.p : ''].filter(Boolean).join(' · ') };
@@ -4072,7 +4075,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 23:44";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:53";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
