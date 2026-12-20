@@ -2482,6 +2482,11 @@ function profilB(f) {   // demi-profil (rayon, hauteur) d'une 75 cl de 30 cm, fo
   p.push([0, .15]);
   return p.map(([r, y]) => new THREE.Vector2(r, y));
 }
+function profilCapsule(r, lc) {   // capsule de surbouchage : bourrelet roulé en bas, jupe un peu conique, bord du haut arrondi, dessus légèrement bombé
+  const y0 = .151 - lc;
+  return [[r - .0003, y0], [r + .0007, y0 + .0008], [r + .0007, y0 + .0024], [r + .0001, y0 + .0034], [r - .0003, .151 - .006],
+    [r - .0007, .151 - .0022], [r - .0018, .1508], [r - .0045, .1513], [0, .1516]].map(([a, b]) => new THREE.Vector2(a, b));
+}
 const PAPIERS = ['#efe6d2', '#f6f1e6', '#e8dcc0', '#f2ece0', '#d9c9a3', '#2b2a2e'];   // crème, blanc, ivoire, kraft, et une étiquette noire de temps en temps
 const papierVin = v => { let h = 0; for (const c of String(v.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return lin(PAPIERS[h % PAPIERS.length]); };   // même papier pour toutes les bouteilles d'un vin
 const lin = c => new THREE.Color(c).convertSRGBToLinear();
@@ -2492,9 +2497,9 @@ function usure(cle, i) {   // nuance stable (même résultat à chaque construct
   const a = (h & 1023) / 1023, b = ((h >>> 10) & 1023) / 1023, k = .82 + a * .22;
   return new THREE.Color(k * (1 + (b - .5) * .06), k, k * (1 - (b - .5) * .1));
 }
-function poussiere(c, v) {   // vieux millésime : voile gris-beige sur le verre (dès 8 ans, jusqu'à 30 %)
+function poussiere(c, v) {   // vieux millésime : voile gris-beige sur le verre (dès 8 ans, jusqu'à 12 % : au-delà, le verre redevient vert pâle)
   const age = new Date().getFullYear() - (+v.millesime || 9999);
-  return age >= 8 ? c.lerp(lin('#6e675a'), Math.min(.3, (age - 7) * .025)) : c;
+  return age >= 8 ? c.lerp(lin('#4a463d'), Math.min(.12, (age - 7) * .01)) : c;
 }   // r147 lit '#rrggbb' comme une valeur linéaire : le verre paraissait vert pâle, la capsule rose
 const G3 = { ok: null };
 const ctl = { target: null, r: 9, th: .6, ph: .95, goal: null };
@@ -2648,7 +2653,7 @@ function init3D() {
     // etiqRangee : l'étiquette des bouteilles rangées, un arc de papier sur le dessus (côté -z), sans texture : le même pour toutes, rien en mémoire
     bout[k] = { f, verre: new T.LatheGeometry(profilB(f), 28), verreFin: new T.LatheGeometry(profilB(f), 72),
       etiqRangee: new T.CylinderGeometry(f.R + .0008, f.R + .0008, .085, 12, 1, true, Math.PI - 1.1, 2.2).translate(0, -.07 + Math.max(0, f.y1 + .04) * .3, 0),
-      capsule: new T.CylinderGeometry(rcap - .0004, rcap, lc, 40, 1).translate(0, .151 - lc / 2, 0),
+      capsule: new T.LatheGeometry(profilCapsule(rcap, lc), 20), capsuleFin: new T.LatheGeometry(profilCapsule(rcap, lc), 64),
       etiquette: new T.CylinderGeometry(f.R + .0007, f.R + .0007, .1, 72, 1, true).translate(0, -.075 + Math.max(0, f.y1 + .04) * .3, 0) };
   }
   Object.assign(G3, {
@@ -3229,7 +3234,7 @@ function demarrerAnim3D(b) {
   const obj = new T.Group();
   const gb = G3.geo.bout[b.fo], corps = new T.Group(); corps.scale.set(b.kr, b.kl, b.kr);   // le format agrandit la bouteille ; obj ne porte que l'échelle de l'animation
   const verre = new T.Mesh(gb.verreFin, G3.mat.verre.clone()); verre.material.color.copy(poussiere(lin(VERRE[b.v.couleur] || VERRE.autre), b.v));
-  const caps = new T.Mesh(gb.capsule, G3.mat.capsule.clone()); caps.material.color.copy(lin(CAPSULE[b.v.couleur] || CAPSULE.autre));
+  const caps = new T.Mesh(gb.capsuleFin, G3.mat.capsule.clone()); caps.material.color.copy(lin(CAPSULE[b.v.couleur] || CAPSULE.autre));
   // l'étiquette : la photo prise du vin, plaquée sur le verre (Félix, 20/12/2026), sinon une étiquette dessinée ; autour, le verre reste visible
   const etq = new T.Mesh(gb.etiquette, new T.MeshStandardMaterial({ map: texEtiquette(b.v, gb.f), alphaTest: .5, roughness: .62, envMapIntensity: .35 }));
   verre.castShadow = caps.castShadow = etq.castShadow = true;
@@ -3751,7 +3756,7 @@ var ETQ = (() => {
   }
   function corroboreG(g, appsLues, apps, strict) {   // strict : seulement les appellations de la fiche ou des cuvées, pas un nom de cuvée   // une appellation du domaine (sa fiche ou ses cuvées) est lue elle aussi
     const ok = n => { const i = NOMAPP.get(nrm(n)); return i != null && appsLues.has(i) && nrm(n).length >= 5; };
-    return g.cat.some(i => appsDe(CAT_DOM[i]).some(ok)) || g.cuv.some(i => VX.vins[i][10] && ok(VX.vins[i][10]))
+    return g.cat.some(i => appsDe(CAT_DOM[i]).some(ok)) || g.cuv.some(i => VX.vins[i][10] ? ok(VX.vins[i][10]) : VX.vins[i][9] !== 'FR' && ok(VX.reg[VX.vins[i][8]] || ''))   // vin étranger : sa DO est la région de la cuvée (« Yecla »)
       || !strict && g.cuv.some(i => apps.some(a => a.n.length >= 5 && nrm(VX.vins[i][0]).includes(a.n)));
   }
   const appsDe = d => d.a || (d.c != null && typeof CAT_COM !== 'undefined' && CAT_COM[d.c] ? CAT_COM[d.c].map(i => CAT_APP[i].n) : []);
@@ -3936,8 +3941,10 @@ var ETQ = (() => {
       if (domSur && !cs.length && f) return { ...res, etat: 'sur', choix: [f] };
       if (domSur) return { ...res, etat: 'choix', choix: [...(f ? [f] : []), ...cs.slice(0, 5).map(c => ({ t: 'cuv', i: c.i }))] };
       const items = g => { const cs = cuvees(g, A), f = ficheDe(g), cv = cuveeSure(cs); return cv ? [{ t: 'cuv', i: cv.i }] : [...(f ? [f] : []), ...cs.slice(0, f ? 1 : 2).map(x => ({ t: 'cuv', i: x.i }))]; };
-      res.etat = 'choix'; res.choix = [...A.cands.filter(c => confirme(c) && (c.corrobore || c.score >= S_SUR)).slice(0, 3).map(c => c.g), ...(confirme(b) && b.score >= S_SUR ? A.rivaux(b).slice(0, 2) : [])]
-        .flatMap(items).filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 6);
+      const mq0 = b.score < S_SUR ? cuveesParMarque(A).slice(0, 3).map(i => ({ t: 'cuv', i })) : [];   // domaines faibles : une marque de cuvée lue passe devant
+      res.etat = 'choix'; res.choix = [...mq0, ...A.cands.filter(c => confirme(c) && (c.corrobore || c.score >= S_SUR)).slice(0, 3).map(c => c.g), ...(confirme(b) && b.score >= S_SUR ? A.rivaux(b).slice(0, 2) : [])]
+        .flatMap(x => x.t === 'cuv' ? [x] : items(x))   // (un groupe a t = ses mots)
+        .filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 6);
       if (res.choix.length) return res;
       // rien de confirmé : les noms lus en entier sont proposés quand même (« LESTAC » … « BORDEAUX »), jamais remplis
       res.choix = A.cands.filter(c => c.g.t.join('').length >= 5).slice(0, 3).flatMap(c => items(c.g)).filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 5);
@@ -3956,15 +3963,16 @@ var ETQ = (() => {
     if (typeof VX === 'undefined') return [];
     if (!VCUV) { VCUV = new Map(); const motsApps = APPMOTS = new Set(APP.flatMap(a => a.t));
       VX.vins.forEach((w, i) => { const dom = new Set(mots(VX.dom[w[1]])); new Set(nrm(w[0]).split(' ')).forEach(m => {
-        if (m.length >= 5 && !VIDES.has(m) && !GENERIQUES.has(m) && !motsApps.has(m) && !dom.has(m) && !/^\d+$/.test(m)) (VCUV.get(m) || VCUV.set(m, []).get(m)).push(i); }); }); }
+        if (m.length >= 5 && !VIDES.has(m) && !GENERIQUES.has(m) && (!motsApps.has(m) || m.length >= 8) && !dom.has(m) && !/^\d+$/.test(m)) (VCUV.get(m) || VCUV.set(m, []).get(m)).push(i); }); }); }
     const r = new Map();
-    for (const [m, is] of VCUV) { if (is.length > 30 || !A.L.pos.has(m)) continue;   // marque lue exactement, et assez rare
-      for (const i of is) { const t = nrm(VX.vins[i][0]).split(' ').filter(x => !GENERIQUES.has(x) && x.length >= 3 || /^\d{3,}$/.test(x));
+    for (const [m, is] of VCUV) { if (is.length > 30 || !(A.L.pos.has(m) || m.length >= 8 && A.t(m)?.q >= 0.85)) continue;   // marque lue exactement (à une lettre près si 8 lettres ou plus : « HIPPOLITE »), et assez rare
+      for (const i of is) { const t = nrm(VX.vins[i][0]).split(' ').filter(x => !GENERIQUES.has(x) && !VIDES.has(x) && x.length >= 3 || /^\d{3,}$/.test(x));   // sans les mentions (« méthode traditionnelle »)
         const l = t.filter(A.lu), propres = l.filter(x => !A.motsApp.has(x) && !APPMOTS.has(x)).length;   // au moins deux mots lus hors appellation (« AIMERY » et « 1531 »)
-        if (propres >= 2) r.set(i, l.length / t.length + l.length); } }
+        // ou un mot propre long (8 lettres ou plus) avec deux autres mots du nom lus (« PRIEURÉ SAINT-HIPPOLITE »)
+        if (propres >= 2 || l.length >= 3 && l.some(x => x.length >= 8 && !VIDES.has(x) && !A.motsApp.has(x))) r.set(i, l.length / t.length + l.length); } }
     return [...r].sort((a, b) => b[1] - a[1]).map(([i]) => i);
   }
-  return { chercher, analyser, nrm, indexer, _G: () => G };
+  return { chercher, analyser, nrm, indexer, cuveesParMarque, _G: () => G, _APP: () => APPMOTS };
 })();
 /* Lecture du texte d'une photo, hors ligne, dans le navigateur : PaddleOCR PP-OCRv5 (Apache 2.0) exécuté par onnxruntime-web (MIT).
    Détection des lignes de texte (modèle « det », carte de probabilité DB) puis reconnaissance de chaque ligne (modèle latin, décodage CTC).
@@ -4127,7 +4135,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 00:15";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 00:21";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
