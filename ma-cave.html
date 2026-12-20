@@ -3594,21 +3594,28 @@ var ETQ = (() => {
     o.forEach((m, i) => { const c = /^\d$/.test(m) ? o.slice(i, i + 4).join('') : m; if (/^(19[4-9]\d|20[0-4]\d)$/.test(c) && +c <= an) ans.add(+c); });
     return ans.size === 1 ? [...ans][0] : null;
   }
-  const GENERIQUES = new Set([...PETITS, 'grand', 'grande', 'cru', 'crus', 'classe', 'premier', '1er', 'cuvee', 'rouge', 'blanc', 'rose', 'red', 'white', 'vin', 'aoc', 'aop', 'igp', 'brut']);
+  const GENERIQUES = new Set([...PETITS, 'grand', 'grande', 'cru', 'crus', 'classe', 'premier', '1er', 'cuvee', 'rouge', 'blanc', 'rose', 'red', 'white', 'vin', 'aoc', 'aop', 'igp', 'brut', ...PREFIXES]);
   function cuvees(g, A) {   // cuvées du domaine, classées par mots lus (hors nom du domaine et mots génériques)
     const dom = new Set(g.t);
-    return g.cuv.map(i => { const t = [...new Set(nrm(VX.vins[i][0]).split(' ').filter(m => !GENERIQUES.has(m) && !dom.has(m) && (m.length >= 3 || /^\d+$/.test(m))))];
-      const l = t.filter(m => A.L.pos.has(m)); return { i, t, l, tout: t.length > 0 && l.length === t.length, propres: l.filter(m => !A.motsApp.has(m)).length, nb: VX.vins[i][15] || 0,
-        long: nrm(VX.vins[i][0]).split(' ').length }; })
-      .sort((a, b) => b.tout - a.tout || b.l.length - a.l.length || b.nb - a.nb);
+    const lu = ' ' + A.L.o.join(' ') + ' ';
+    // mots propres de la cuvée, hors mentions entre parenthèses (« (Grand Cru Classé de Graves) » : classement, rarement lu en entier)
+    return g.cuv.map(i => { const t = [...new Set(nrm(VX.vins[i][0].replace(/\(.*?\)/g, '')).split(' ').filter(m => !GENERIQUES.has(m) && !dom.has(m) && (m.length >= 3 || /^\d+$/.test(m))))];
+      // tous ses mots propres lus (aucun : la cuvée ne porte que le nom du domaine, c'est souvent le grand vin) ; nom lu d'un seul tenant (« PAUILLAC DE LATOUR »)
+      const l = t.filter(m => A.L.pos.has(m)), nom = nrm(VX.vins[i][0].replace(/\(.*?\)/g, ''));
+      return { i, t, l, tout: l.length === t.length, propres: l.filter(m => !A.motsApp.has(m)).length, nb: VX.vins[i][15] || 0,
+        phrase: nom.includes(' ') && lu.includes(' ' + nom + ' ') }; })
+      .sort((a, b) => b.tout - a.tout || b.l.length - a.l.length || b.phrase - a.phrase || b.nb - a.nb);
   }
   // cuvée identifiée : tous ses mots lus et plus précise que les autres, ou deux mots propres (hors appellation) lus que nulle autre n'a
   function cuveeSure(cs) {
     const [a, b] = cs; if (!a) return null;
+    if (cs.some(c => c.l.length > a.l.length)) return null;   // une autre cuvée a plus de mots lus (« Le Haut-Lieu » lu : pas la « Cuvée Brut »)
     if (a.tout && (!b || !b.tout || a.l.length > b.l.length)) return a;
-    // à égalité, le nom qui n'ajoute rien à l'appellation est le grand vin (« Puisseguin-Saint-Émilion » plutôt que « Les Laurets Puisseguin-Saint-Émilion »)
-    const ex = cs.filter(c => c.tout && c.l.length === a.l.length), court = Math.min(...ex.map(c => c.long));
-    if (a.tout && ex.filter(c => c.long === court).length === 1) return ex.find(c => c.long === court);
+    // à égalité : le nom lu d'un seul tenant, sinon le grand vin, bien plus noté que ses seconds vins
+    // (« Château Margaux » plutôt que « Margaux du Château Margaux », dont le nom n'est pas lu)
+    const ex = cs.filter(c => c.tout && c.l.length === a.l.length), ph = ex.filter(c => c.phrase);
+    if (a.tout && ph.length === 1) return ph[0];
+    if (a.tout && !ph.length && ex[0].nb >= 2 * ex[1].nb) return ex[0];
     if (a.propres >= 2 && (!b || b.propres < a.propres)) return a;
     return null;
   }
@@ -3775,7 +3782,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 20:18";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 20:23";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
