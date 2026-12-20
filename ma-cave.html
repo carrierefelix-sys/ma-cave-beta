@@ -424,6 +424,8 @@ addEventListener('error', function (e) { var t = e.target;
   .kpi .v { font: 400 30px var(--serif); background: var(--laiton); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .kpi .l { font: 500 10.5px system-ui, sans-serif; letter-spacing: .16em; text-transform: uppercase; font-variant: normal; }
   .kpi .l .link { color: var(--or); }
+  .releve { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } .releve p { margin: 6px 0 0; font-size: 12px; line-height: 1.35; }
+  .releve button { min-height: 38px; } .releve button[disabled] { opacity: .5; }
   /* boutons et champs */
   button, .btn { border-radius: 10px; border: 1px solid rgba(255,236,200,.22); background: rgba(255,255,255,.05); color: var(--ink); }
   button:hover:not(:disabled), .btn:hover { background: rgba(255,255,255,.1); }
@@ -1238,6 +1240,27 @@ function reprendreEcran(o) {
 function rendre() { ({ dash: rDash, vins: rVins, cave: rCave, implant: rCave, pick: rPick, inv: rInv, accords: rAccords, histo: rHisto, data: rData })[vue](); }
 function majBadge() { const n = etat.prelevement.reduce((s, x) => s + x.qte, 0); $('#badgePick').hidden = !n; $('#badgePick').textContent = n; }
 
+/* ---------- relevé des prix à la demande (Félix, 20/12/2026 : « je veux un bouton qui lance un scan des prix ») ----------
+   supports.js fournit window.demanderReleve() (promesse) et window.RELEVE = { demande, prise, fait, bilan } (dates ISO), et appelle window.majReleve() */
+let erreurReleve = '';
+function majReleveUI() {
+  const el = $('#releve'); if (!el) return;
+  const R = window.RELEVE, t = x => x ? Date.parse(x) || 0 : 0, jour = x => new Date(x).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+  const attente = !!R && t(R.demande) > t(R.prise), enCours = !!R && !attente && t(R.prise) > t(R.fait);
+  const ligne = erreurReleve ? erreurReleve
+    : !R ? 'Prix relevés automatiquement le 1er de chaque mois'
+    : attente ? 'Relevé demandé, il partira dans l’heure (résultat en quelques heures)'
+    : enCours ? 'Relevé en cours…'
+    : R.fait ? `Dernier relevé : ${jour(R.fait)}${R.bilan ? ' · ' + esc(R.bilan) : ''}` : 'Prix relevés automatiquement le 1er de chaque mois';
+  el.innerHTML = (typeof window.demanderReleve === 'function' ? `<button class="small" id="btnReleve"${attente || enCours ? ' disabled' : ''}>Relever les prix maintenant</button>` : '')
+    + `<p class="muted">${esc(ligne)}</p>`;
+  const b = $('#btnReleve'); if (b) b.onclick = async () => {
+    b.disabled = true; erreurReleve = '';
+    try { await window.demanderReleve(); } catch (e) { erreurReleve = (e && e.message) || String(e) || 'Demande impossible pour le moment.'; }
+    majReleveUI();
+  };
+}
+window.majReleve = () => { erreurReleve = ''; majReleveUI(); };
 /* ---------- tableau de bord ---------- */
 function rDash() {
   const st = etat.vins.filter(v => v.quantite > 0);
@@ -1255,7 +1278,8 @@ function rDash() {
     ['Coût d\'achat', eur(achat)], ['Plus-value', (pv >= 0 ? '+' : '') + eur(pv)],
     ['Remplissage de la cave', capTot ? Math.round(occTot / capTot * 100) + ' %' : '—', capTot ? `${occTot} / ${capTot} places` : ''],
     ['À ranger', nr, nr ? '<button class="link" onclick="$(\'#fNonRange\').checked=true;aller(\'vins\')">voir la liste</button>' : '']
-  ].map(([l, v, s]) => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}${s ? ' · ' + s : ''}</div></div>`).join('');
+  ].map(([l, v, s]) => `<div class="card kpi"><div class="v">${v}</div><div class="l">${l}${s ? ' · ' + s : ''}</div>${l === 'Valeur' ? '<div class="releve" id="releve"></div>' : ''}</div>`).join('');
+  majReleveUI();
   rCourbe();
 
   const prio = st.filter(v => ['declin', 'apogee'].includes(phase(v)))
@@ -3516,6 +3540,7 @@ var ETQ = (() => {
     return best ? { q: 1 - 0.15 * best.d, p: L.pos.get(best.o), o: best.o } : null;
   }
 
+  const RANG_SRC = { 'Wikipédia': 0, 'Classement': 1, 'Wikidata': 2, 'HVE': 3, 'SIRENE': 4 };
   const RARE = n => n <= 2 ? 1 : n <= 5 ? 0.85 : n <= 15 ? 0.7 : n <= 50 ? 0.5 : 0.3;
   const S_MIN = 4.5, S_SUR = 5.5, ECART = 0.75;   // seuils, réglés sur le banc d'essai (essais/etiquette/banc)
   function analyser(texte) {
@@ -3541,12 +3566,21 @@ var ETQ = (() => {
       const prefixe1 = PREFIXES.has(avant) || colle, prefixe = prefixe1 || PREFIXES.has(L.o[p0 - 2]) || PREFIXES.has(L.o[p0 - 3]);
       // second indice : une appellation du domaine (sa fiche ou ses cuvées) lue elle aussi
       const corrobore = corroboreG(g, appsLues, apps);
-      // nom fait des seuls mots d'une appellation lue : « FAUGÈRES » n'est pas le Château Faugères, « CHÂTEAU … PAUILLAC » pas le Château Pauillac
-      if (g.t.every(m => motsApp.has(m))) continue;
-      cands.push({ g, score, prefixe, corrobore, n });
+      // nom lu exactement juste après « Château / Domaine… » (« CHÂTEAU DE PEZ », « CHÂTEAU D'YQUEM ») : indice fort, même pour un nom court ;
+      // pas après « au château » (« mis en bouteille au château / Pauillac »)
+      const exact = r.every(x => x.q === 1), colle1 = exact && g.t.some(m => L.o.some(o => PREFIXES.has([...PREFIXES].find(p => o === p + m))));
+      const adjacent = exact && (colle1 || g.t.some(m => L.o.some((o, i) => { if (o !== m) return false;
+        let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return PREFIXES.has(L.o[j]) && L.o[j - 1] !== 'au'; })));
+      // nom fait des seuls mots d'une appellation lue : « FAUGÈRES » n'est pas le Château Faugères, « CHÂTEAU … PAUILLAC » pas le Château Pauillac ;
+      // sauf s'il suit « Château » (« CHÂTEAU MARGAUX ») et que le domaine est connu par ses cuvées ou une fiche Wikipédia / classement / Wikidata
+      if (g.t.every(m => motsApp.has(m)) && !(adjacent && (g.cuv.length || g.cat.some(i => (RANG_SRC[CAT_DOM[i].src] ?? 5) <= 2)))) continue;
+      cands.push({ g, score: Math.round((score + (adjacent ? 3 : 0)) * 10) / 10, prefixe, corrobore, n, adjacent, r });
     }
     // un nom plus complet lu en entier passe devant le nom court qu'il contient (« Gérard Bertrand » devant « Bertrand »)
-    const garde = cands.filter(c => c.score >= S_MIN && !cands.some(d => d !== c && d.g.t.length > c.g.t.length && c.g.t.every(m => d.g.t.includes(m))));
+    // un mot lu exactement appartient au domaine qui porte ce mot : « TALBOT » n'est pas lu « Talabot » quand le Château Talbot est candidat
+    const exacts = new Set(cands.filter(d => d.score >= S_MIN && d.r.every(x => x.q === 1) && (d.prefixe || d.corrobore)).flatMap(d => d.g.t));
+    const garde = cands.filter(c => c.score >= S_MIN && !cands.some(d => d !== c && d.score >= S_MIN && d.g.t.length > c.g.t.length && c.g.t.every(m => d.g.t.includes(m)))
+      && !c.r.some((x, j) => x.q < 1 && exacts.has(x.o)));
     garde.sort((a, b) => (b.prefixe || b.corrobore) - (a.prefixe || a.corrobore) || b.score - a.score);
     // homonymes : un autre domaine dont un mot ne diffère que d'une ou deux lettres du mot lu, et dont une appellation est lue
     // (« MALECOT » lu sur un Château Malescot de Margaux n'est pas sûrement le Vignoble Malecot)
@@ -3579,7 +3613,6 @@ var ETQ = (() => {
     return null;
   }
   // Résultat : { etat: 'sur' | 'choix' | 'aucun', choix: [{ t: 'cuv', i } | { t: 'dom', i } (indice CAT_DOM)], millesime }
-  const RANG_SRC = { 'Wikipédia': 0, 'Classement': 1, 'Wikidata': 2, 'HVE': 3, 'SIRENE': 4 };
   const ficheDe = g => g.cat.length ? { t: 'dom', i: g.cat.slice().sort((a, b) => (RANG_SRC[CAT_DOM[a].src] ?? 5) - (RANG_SRC[CAT_DOM[b].src] ?? 5))[0] } : null;
   function chercher(texte) {
     indexer(); if (!G) return { etat: 'aucun', choix: [], millesime: null };   // catalogue absent : jamais de vin au hasard
@@ -3742,7 +3775,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 20:10";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 20:16";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -3810,6 +3843,14 @@ if (typeof aller === 'function') {
 
 /* ---------- 2. synchronisation ---------- */
 window.PRIX ||= {};   // { idDuVin: dernier relevé de prix } (rempli par la synchro, voir plus bas)
+window.RELEVE ||= {};   // { demande, prise, fait, bilan } : relevé des prix demandé depuis l'appli (voir plus bas)
+// Demande un relevé des prix. Se résout dès que la demande est enregistrée sur l'appareil (window.RELEVE.demande est alors à jour) ;
+// hors ligne, Firestore l'envoie au retour du réseau. Une écriture refusée par le serveur n'arrive qu'en console.
+window.demanderReleve = () => {
+  if (!RACINE || !db) return Promise.reject(new Error('Pas de cave partagée : le relevé des prix demande d\'être connecté à la cave en ligne.'));
+  F.setDoc(F.doc(db, RACINE + '/releve/etat'), { demande: new Date().toISOString() }, { merge: true }).catch(e => console.warn('demande de relevé refusée', e));
+  return Promise.resolve();
+};
 const CFG = window.CAVE_SYNCHRO;
 if (!CFG || !CFG.firebase || !/^https?:$/.test(location.protocol)) return;
 
@@ -4116,6 +4157,11 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
       const p = {}; s.forEach(d => { p[d.id] = d.data(); }); window.PRIX = p;
       try { window.majPrix?.(); } catch (e) { console.warn('majPrix', e); }
     }, e => console.warn('prix non lus', e)));
+    // relevé des prix à la demande : le releveur (GitHub, chaque heure) lit `demande` et écrit prise / fait / bilan ; lecture seule ici, hors `etat`
+    ecouteurs.push(F.onSnapshot(F.doc(db, RACINE + '/releve/etat'), d => {
+      window.RELEVE = d.exists() ? d.data() : {};
+      try { window.majReleve?.(); } catch (e) { console.warn('majReleve', e); }
+    }, e => console.warn('relevé non lu', e)));
   });
 })();
 })();
