@@ -1125,6 +1125,7 @@ function sortirBouteille(v, p, mouvement) {   // p : position précise, ou null 
   etat.mouvements.push({ date: aujourdhui(), vin: v.id, type: 'sortie', qte: 1, prix: valeurU(v), ...mouvement });
 }
 
+window.SOURCES_DONNEES = [ { "nom": "INAO via data.gouv.fr (appellations françaises et communes de leurs aires)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Registre eAmbrosia de la Commission européenne (appellations des autres pays de l'UE)", "licence": "CC BY 4.0", "lien": "https://creativecommons.org/licenses/by/4.0/deed.fr" }, { "nom": "Candiago et al. 2022, Scientific Data, doi:10.1038/s41597-022-01513-0 (cépages autorisés par AOP, état 2021)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Wikipédia FR (fiches de domaines, listes des classements)", "licence": "CC BY-SA 4.0", "lien": "https://creativecommons.org/licenses/by-sa/4.0/deed.fr" }, { "nom": "Wikidata (domaines)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Annuaire des exploitations HVE, ministère de l'Agriculture", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Professionnels engagés en bio, Agence Bio", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "Répertoire SIRENE de l'INSEE (sociétés de culture de la vigne et de vinification)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "X-Wines, doi:10.3390/bdcc7010020 (cuvées et avis d'amateurs)", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" }, { "nom": "Wine Enthusiast, jeu winemag-data (notes et fenêtres de garde, faits seulement)", "licence": "CC BY-NC-SA 4.0", "lien": "https://creativecommons.org/licenses/by-nc-sa/4.0/deed.fr" }, { "nom": "Prix de marché relevés une fois par mois, pour les seules bouteilles de la cave (usage privé, conditions de chaque site) : Nicolas, Cavissima, Grands Bourgognes, Comptoir des Millésimes, Julien de Savignac, La Cave Spirituelle, Alsace à Boire, PetitesCaves, Simplement Vin, Champmarket, Union de Producteurs de Saint-Émilion, Cave de Tain, Plaimont, Champagne Nicolas Feuillatte, Ader (enchères), Tajan (enchères)", "licence": "Usage privé", "lien": "" }, { "nom": "Indice des prix à la consommation « Vin », INSEE (revalorisation du prix d'achat quand aucun prix n'est relevé)", "licence": "Licence Ouverte 2.0", "lien": "https://www.etalab.gouv.fr/licence-ouverte-open-licence/" }, { "nom": "PaddleOCR PP-OCRv5 (PaddlePaddle), modèles de lecture du texte des étiquettes, convertis en ONNX par RapidOCR", "licence": "Apache 2.0", "lien": "https://github.com/PaddlePaddle/PaddleOCR" }, { "nom": "onnxruntime-web 1.31.1 (Microsoft), moteur d'exécution des modèles de lecture des étiquettes", "licence": "MIT", "lien": "https://github.com/microsoft/onnxruntime" }, { "nom": "Textures Poly Haven", "licence": "CC0", "lien": "https://creativecommons.org/publicdomain/zero/1.0/deed.fr" } ];
 var CAT_APP = [], CAT_DOM = [], CAT_COM = [];   // remplis par catalogue.js, chargé à la demande ; absent : catalogue vide
 /* Fichiers de données chargés à la demande (formulaire d'ajout, fiche) et non au lancement : environ 50 Mo de mémoire en moins sur iPhone (20/12/2026).
    Le service worker les garde en cache : ils se chargent aussi hors ligne. */
@@ -3385,7 +3386,7 @@ var ETQ = (() => {
 
   let G = null, VOC = null, APP = null, NOMAPP = null, VCLES = null;   // groupes de domaines (même nom distinctif), vocabulaire mot -> groupes, appellations
   function indexer() {
-    if (G) return;
+    if (G || !CAT_DOM.length) return;   // pas d'index tant que le catalogue n'est pas chargé, sinon il resterait vide
     // cépages d'un seul mot (« Cave de Chardonnay » n'est pas lu sur « CHARDONNAY ») ; pas « franc » de « Cabernet franc » (Château Franc Mayne)
     if (typeof VX !== 'undefined') VX.cep.forEach(c => { const m = nrm(c); if (m.length >= 4 && !m.includes(' ')) VIDES.add(m); });
     G = []; VOC = new Map(); const parCle = new Map();
@@ -3502,6 +3503,7 @@ var ETQ = (() => {
   const RANG_SRC = { 'Wikipédia': 0, 'Classement': 1, 'Wikidata': 2, 'HVE': 3, 'SIRENE': 4 };
   const ficheDe = g => g.cat.length ? { t: 'dom', i: g.cat.slice().sort((a, b) => (RANG_SRC[CAT_DOM[a].src] ?? 5) - (RANG_SRC[CAT_DOM[b].src] ?? 5))[0] } : null;
   function chercher(texte) {
+    indexer(); if (!G) return { etat: 'aucun', choix: [], millesime: null };   // catalogue absent : jamais de vin au hasard
     const A = analyser(texte), res = { etat: 'aucun', choix: [], millesime: A.millesime, A };
     const [b, s] = A.cands;
     if (b) {
@@ -3637,6 +3639,7 @@ if (document.getElementById('etqIn')) (() => {
       console.error(err);
       return dire(`Lecture impossible (${esc(err.message || err)}). Saisissez le vin à la main.`, 'alerte');
     }
+    if (typeof chargerDonnees === 'function') await chargerDonnees();   // catalogue.js et vins.js se chargent à l'ouverture du formulaire : la photo peut arriver avant
     const r = ETQ.chercher(texte);
     if (r.etat === 'sur') {
       catListe = [element(r.choix[0])]; choisirCatalogue(0);
@@ -3660,7 +3663,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 19:19";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 19:25";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
