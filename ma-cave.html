@@ -269,7 +269,7 @@ addEventListener('error', function (e) { var t = e.target;
   .btn-fichier { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font: 500 15px var(--sans, inherit); font-variant: normal; letter-spacing: 0; text-transform: none; }
   .btn-fichier[hidden] { display: none; }
   #cavePanel.cache-rech { display: none !important; }
-  .res-vin { margin: 8px 0 12px; } .res-vin > .muted { font-size: 13px; margin: 2px 0 4px; }
+  .res-vin { margin: 8px 0 12px; } .res-titre { display: flex; align-items: baseline; gap: 2px; } .res-titre .link { text-align: left; } .res-vin > .muted { font-size: 13px; margin: 2px 0 4px; }
   #caveRes mark { background: rgba(201,163,91,.35); color: inherit; border-radius: 3px; padding: 0 1px; }
   /* style « Le Chai », comme le bouton de reconnaissance d'étiquette, en plus petit (action secondaire) */
   .btn-fichier { gap: 10px; padding: 6px 16px 6px 6px; border-color: rgba(201,163,91,.45); background: linear-gradient(135deg, rgba(233,207,142,.12), rgba(201,163,91,.03) 65%); font: 400 16px var(--serif, Georgia, serif); }
@@ -2048,14 +2048,20 @@ function rResultats(rech) {
     el.innerHTML = `<h3>Adresse trouvée</h3><button class="link" data-go="${k}">${esc(codeCase(rayById(ray), face, +col, +niv))}</button>`;
   } else el.innerHTML = `<h3>Trouvé : ${rech.vins.length} vin${rech.vins.length > 1 ? 's' : ''}</h3>` + (rech.vins.slice(0, 30).map(v => {
     const parCase = {}; v.positions.forEach(p => { const k = ck(p.ray, p.face, p.col, p.niv); parCase[k] = (parCase[k] || 0) + 1; });
-    const ou = Object.entries(parCase).sort((a, b) => { const A = a[0].split('|'), B = b[0].split('|'); return cmpRoute({ ray: A[0], face: A[1], col: +A[2], niv: +A[3], pos: 0 }, { ray: B[0], face: B[1], col: +B[2], niv: +B[3], pos: 0 }); })
-      .map(([k, n]) => { const [ray, face, col, niv] = k.split('|'); return `<button class="link code" data-go="${k}">${esc(codeCase(rayById(ray), face, +col, +niv))}</button>${n > 1 ? ' ×' + n : ''}`; }).join(' ');
+    // plus de 3 cases dans un même côté de rayonnage : une seule ligne « R2 · 18 bouteilles » qui ouvre le rayonnage, cases surlignées (Félix, 20/12/2026 : nuage de liens illisible)
+    const tri = Object.entries(parCase).sort((a, b) => { const A = a[0].split('|'), B = b[0].split('|'); return cmpRoute({ ray: A[0], face: A[1], col: +A[2], niv: +A[3], pos: 0 }, { ray: B[0], face: B[1], col: +B[2], niv: +B[3], pos: 0 }); });
+    const parCote = new Map(); tri.forEach(([k, n]) => { const rf = k.split('|').slice(0, 2).join('|'); if (!parCote.has(rf)) parCote.set(rf, []); parCote.get(rf).push([k, n]); });
+    const ou = [...parCote].map(([rf, l]) => {
+      if (l.length <= 3) return l.map(([k, n]) => { const [ray, face, col, niv] = k.split('|'); return `<button class="link code" data-go="${k}">${esc(codeCase(rayById(ray), face, +col, +niv))}</button>${n > 1 ? ' ×' + n : ''}`; }).join(' ');
+      const [ray, face] = rf.split('|'), r = rayById(ray), n = l.reduce((s, x) => s + x[1], 0);
+      return `<button class="link code" data-ray-res="${rf}">${esc(typeof codeFace === 'function' ? codeFace(r, face) : r.code)} · ${n} bouteilles</button>`;
+    }).join(' ');
     // désignation complète (Félix, 20/12/2026 : « j'ai qu'une partie de la désignation du vin ») ; le mot tapé est surligné, et un champ non affiché qui a trouvé le vin est ajouté
     const q = rech.q, titre = [v.domaine && !norm(v.nom).includes(norm(v.domaine)) ? v.domaine : '', v.nom, v.millesime].filter(Boolean).join(' ');
     const autres = [v.appellation, v.region, v.cepages].filter(Boolean);
     const vu = norm([titre, ...autres].join(' ')).includes(q) ? [] : [['fournisseur', v.fournisseur]].filter(([, x]) => x && norm(x).includes(q));
     const nr = nonRangees(v);
-    return `<div class="res-vin">${dot(v.couleur)}<button type="button" class="link" data-fiche="${v.id}" title="Voir la fiche"><b>${surligne(titre, q)}</b></button>
+    return `<div class="res-vin"><div class="res-titre">${dot(v.couleur)}<button type="button" class="link" data-fiche="${v.id}" title="Voir la fiche"><b>${surligne(titre, q)}</b></button></div>
       ${autres.length || vu.length ? `<div class="muted">${[...autres.map(x => surligne(x, q)), ...vu.map(([l, x]) => `${l} : ${surligne(x, q)}`)].join(' · ')}</div>` : ''}
       <div>${ou || ''}${nr ? ` <span class="muted">${nr} non rangée${nr > 1 ? 's' : ''}</span>` : ''}</div></div>`;
   }).join('') || '<p class="muted">Aucune bouteille ne correspond.</p>');
@@ -2064,7 +2070,11 @@ function allerCase(k) {
   const [ray, face, col, niv] = k.split('|'), r = rayById(ray);
   salleSel = r.salle; rayOuvert = ray; raySel = ray; faceSel = face; compSel = { face, col: +col, niv: +niv }; rCave();
 }
-$('#caveRes').onclick = e => { const b = e.target.closest('[data-go]'); if (b) allerCase(b.dataset.go); };
+$('#caveRes').onclick = e => {
+  const b = e.target.closest('[data-go]'); if (b) return allerCase(b.dataset.go);
+  const g = e.target.closest('[data-ray-res]'); if (!g) return;   // le rayonnage entier ; la recherche reste, ses cases restent surlignées
+  const [ray, face] = g.dataset.rayRes.split('|'); salleSel = rayById(ray).salle; rayOuvert = raySel = ray; faceSel = face; compSel = null; rCave();
+};
 
 /* --- plan au sol (vue de dessus, en mètres) --- */
 function dimsSol(r) { return r.rot % 180 === 0 ? [r.largeur, r.profondeur] : [r.profondeur, r.largeur]; }
@@ -3546,7 +3556,7 @@ var ETQ = (() => {
     + 'vin vins cuvee cuvees cru crus grand grande grands premier premiere classe classes mis bouteille bouteilles propriete proprietaire proprietaires '
     + 'recoltant recoltante negociant appellation controlee protegee origine produit product produce france french red white rouge blanc blanche rose brut '
     + 'sec doux reserve tradition traditionnelle methode vieilles vignes famille fils pere freres wine wines estate winery bodega bodegas tenuta cantina weingut '
-    + 'vinicola quinta herdade cooperative union saint sainte contient sulfites alcool alc vol').split(' ');
+    + 'vinicola quinta herdade cooperative union saint sainte contient sulfites alcool alc vol millesime').split(' ');
   const VIDES = new Set([...MENTIONS, ...('de du des la le les l d et en sur sous a au aux earl scea gaec sca sarl sas ste soc societe civile exp sce gfa sc '
     + 'the of and di del della y dom').split(' ')]);
   const PREFIXES = new Set(['chateau', 'domaine', 'clos', 'mas', 'maison', 'cave', 'cellier', 'vignobles', 'cht']);
@@ -3745,7 +3755,7 @@ var ETQ = (() => {
       const confirme = c => c.prefixe || c.corrobore || (c.g.t.length >= 2 && c.score >= 2 * S_SUR);
       const meme = (x, y) => x.g.t.every(m => y.g.t.some(n => lev(m, n, k(m)) <= k(m)));   // variante d'écriture du même domaine (« L'Egise Clinet »)
       const devant = !s || meme(s, b) || s.score < ECART * b.score || (b.corrobore && !s.corrobore && b.score >= s.score) || (!confirme(s) && s.score <= b.score);
-      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length);
+      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe);   // nom coupé : jamais rempli seul
       const cs = cuvees(b.g, A), cv = cuveeSure(cs), f = ficheDe(b.g);
       if (domSur && cv) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
       if (domSur && !cs.length && f) return { ...res, etat: 'sur', choix: [f] };
@@ -3754,6 +3764,11 @@ var ETQ = (() => {
       res.etat = 'choix'; res.choix = [...A.cands.filter(c => confirme(c) && (c.corrobore || c.score >= S_SUR)).slice(0, 3).map(c => c.g), ...(confirme(b) && b.score >= S_SUR ? A.rivaux(b).slice(0, 2) : [])]
         .flatMap(items).filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 6);
       if (res.choix.length) return res;
+      // rien de confirmé : les noms lus en entier sont proposés quand même (« LESTAC » … « BORDEAUX »), jamais remplis
+      res.choix = A.cands.filter(c => c.g.t.join('').length >= 5).slice(0, 3).flatMap(c => items(c.g)).filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 5);
+      const mq = cuveesParMarque(A).slice(0, 3).map(i => ({ t: 'cuv', i }));   // une marque de cuvée lue (deux mots) passe devant
+      res.choix = [...mq, ...res.choix].slice(0, 5);
+      if (res.choix.length) return { ...res, proches: !mq.length };
       res.etat = 'aucun';
     }
     // aucun domaine : une cuvée dont la marque est lue (« AIMERY » … « 1531 » pour Sieur d'Arques) ; seulement proposée
@@ -3820,15 +3835,26 @@ var OCRP = (() => {
     }
     boites.sort((a, b) => Math.abs(a.y0 - b.y0) < (a.y1 - a.y0) / 2 ? a.x0 - b.x0 : a.y0 - b.y0);
     // 2) reconnaissance de chaque ligne : hauteur 48, largeur proportionnelle
-    const lignes = [];
-    for (const b of boites) {
-      const bw = b.x1 - b.x0, bh = b.y1 - b.y0; if (bh > bw * 1.5) continue;   // texte vertical : ignoré
-      const w = Math.min(1600, Math.max(16, Math.ceil(48 * bw / bh))), larg = Math.max(w, 320) ;
-      const o = await rec.run({ x: tenseur(img, b.x0, b.y0, bw, bh, w, 48, larg) }), t = o[Object.keys(o)[0]], [, T, C] = t.dims;
+    async function ligne(src, sx, sy, bw, bh) {
+      const w = Math.min(1600, Math.max(16, Math.ceil(48 * bw / bh))), larg = Math.max(w, 320);
+      const o = await rec.run({ x: tenseur(src, sx, sy, bw, bh, w, 48, larg) }), t = o[Object.keys(o)[0]], [, T, C] = t.dims;
       let s = '', prec = 0, conf = 0, nc = 0;
       for (let k = 0; k < T; k++) { let m = 0, v = -1; for (let c = 0; c < C; c++) { const x = t.data[k * C + c]; if (x > v) { v = x; m = c; } }
         if (m && m !== prec) { s += dict[m] || ''; conf += v; nc++; } prec = m; }
-      if (s.trim() && conf / nc >= 0.5) lignes.push(s.trim());
+      return { s: s.trim(), conf: nc ? conf / nc : 0 };
+    }
+    function tourne(b, sens) {   // ligne verticale (mentions sur le côté, photo prise de travers) : quart de tour, dans un sens ou l'autre
+      const bw = b.x1 - b.x0, bh = b.y1 - b.y0, c = document.createElement('canvas'); c.width = Math.round(bh); c.height = Math.round(bw);
+      const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(sens * Math.PI / 2);
+      x.drawImage(img, b.x0, b.y0, bw, bh, -bw / 2, -bh / 2, bw, bh); return c;
+    }
+    const lignes = [];
+    for (const b of boites) {
+      const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+      let r;
+      if (bh > bw * 1.5) { const [u, v] = [await ligne(tourne(b, -1), 0, 0, bh, bw), await ligne(tourne(b, 1), 0, 0, bh, bw)]; r = u.conf >= v.conf ? u : v; }
+      else r = await ligne(img, b.x0, b.y0, bw, bh);
+      if (r.s && r.conf >= 0.5) lignes.push(r.s);
     }
     return lignes.join('\n');
   }
@@ -3884,7 +3910,8 @@ if (document.getElementById('etqIn')) (() => {
     if (r.etat === 'choix') {
       millAttente = r.millesime;
       catListe = r.choix.map(element); liste();
-      return dire('Plusieurs vins possibles : choisissez le bon ci-dessous. Si aucun ne correspond, saisissez le vin à la main.' + texteLu(texte), 'choix');
+      return dire((r.proches ? 'Aucune correspondance sûre. Vins de la base dont le nom est lu sur l’étiquette : choisissez le bon ci-dessous.'
+        : 'Plusieurs vins possibles : choisissez le bon ci-dessous.') + ' Si aucun ne correspond, saisissez le vin à la main.' + texteLu(texte), 'choix');
     }
     dire('Aucune correspondance trouvée dans la base : saisissez le vin à la main.' + texteLu(texte), 'alerte');
   });
@@ -3897,7 +3924,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 23:05";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:08";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
