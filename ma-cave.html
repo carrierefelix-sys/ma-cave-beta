@@ -242,6 +242,19 @@ addEventListener('error', function (e) { var t = e.target;
   @media (pointer: coarse) { .v3 canvas { touch-action: pan-y; } }
   #caveIcones, .feuille-ferme { display: none; }
   .case-tete { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; } .case-tete .code { font-size: 20px; padding: 3px 10px; } .case-tete > span:last-child { color: var(--muted); }
+  /* accords : familles en tuiles, plats en grandes pastilles, réponse en cartes de bouteilles */
+  .familles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .familles button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 112px; padding: 14px 10px; font-size: 15px; line-height: 1.25; text-align: center; border-radius: 16px; }
+  .familles button span { font-size: 38px; line-height: 1; }
+  .plats { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+  .plats button { min-height: 52px; text-align: left; padding: 10px 14px; font-size: 15px; border-radius: 14px; }
+  .retour { display: inline-block; margin: 0 0 12px; font-size: 16px; }
+  .acc-vins { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .acc-vin { display: flex; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--vc, var(--line)); border-radius: 16px; background: var(--card); }
+  .acc-b { flex: none; width: 46px; padding: 0; border: 0; background: none; } .acc-b svg { width: 46px; height: auto; display: block; } .acc-b img { width: 46px; height: 110px; object-fit: cover; border-radius: 6px; }
+  .acc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .acc-t > b { font-size: 16px; } .acc-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .acc-t .row { gap: 6px; margin-top: 6px; }
+  @media (max-width: 640px) { .familles { grid-template-columns: 1fr 1fr; } .plats, .acc-vins { grid-template-columns: 1fr; } }
   .case-vin, .case-ranger { margin: 8px 0 12px; } .case-vin .row, .case-ranger .row { gap: 6px; margin-top: 6px; }
   th { background: transparent; color: var(--muted); font-weight: 500; }
   th, td { border-bottom: .5px solid var(--line); }
@@ -473,6 +486,10 @@ addEventListener('error', function (e) { var t = e.target;
       background: linear-gradient(140deg, rgba(48,32,28,.72), rgba(22,14,12,.78)); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
       border: 1px solid var(--verre-bord); border-top-color: var(--verre-haut); box-shadow: 0 16px 40px rgba(0,0,0,.55); }
     nav button.on { color: var(--or); }
+    nav { background: linear-gradient(140deg, rgba(48,32,28,.95), rgba(22,14,12,.96)); }   /* presque opaque : le texte qui défile ne se lit plus à travers */
+    /* sous la barre flottante, un voile : le contenu ne réapparaît pas entre la barre et le bas de l'écran (hors 3D plein écran) */
+    body:not(.cave3d)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(96px + env(safe-area-inset-bottom)); z-index: 39; pointer-events: none;
+      background: linear-gradient(to bottom, rgba(20,13,12,0), rgba(20,13,12,.96) 45%); }
     nav.ouvert { box-shadow: 0 -10px 50px rgba(0,0,0,.6); }
     nav.ouvert button[data-v]:not([data-v=cave]):not([data-v=vins]):not([data-v=accords]) { color: var(--ink); border-bottom-color: var(--line); }
     nav.ouvert .nav-plus { color: var(--or); }
@@ -632,9 +649,9 @@ addEventListener('error', function (e) { var t = e.target;
   <!-- ACCORDS -->
   <section id="v-accords">
     <div class="row" style="margin-bottom:12px">
-      <input id="platQ" list="platsList" placeholder="Plat ou type de plat (ex. agneau, chèvre, sushi…)" style="max-width:380px">
+      <input id="platQ" type="search" placeholder="Que mangez-vous ? (agneau, sushi, chèvre…)" style="max-width:380px" aria-label="Rechercher un plat">
       <datalist id="platsList"></datalist>
-      <select id="occasion" style="max-width:240px">
+      <select id="occasion" style="max-width:240px" aria-label="Occasion">
         <option value="quotidien">Un vin de tous les jours</option>
         <option value="amis" selected>Un bon dîner entre amis</option>
         <option value="grande">Pour les grandes occasions</option>
@@ -681,7 +698,6 @@ addEventListener('error', function (e) { var t = e.target;
     <div id="catBloc" class="cat-bloc">
       <label>Chercher dans le catalogue<input id="catQ" autocomplete="off" placeholder="Domaine, château, appellation… (ex. Grange des Pères, Pauillac)"></label>
       <div id="catRes" class="cat-res"></div>
-      <p class="hint" style="margin:4px 0 0">Catalogue : vos vins, les appellations officielles (INAO) et les domaines (Wikipédia, Wikidata, annuaire HVE du ministère de l'Agriculture), les cuvées (X-Wines). Rien ne correspond ? Créez la référence.</p>
     </div>
     <div id="catChoix" class="cat-choix" hidden></div>
     <input type="hidden" name="lienWiki"><input type="hidden" name="lienSite"><input type="hidden" name="accords"><input type="hidden" name="degre"><input type="hidden" name="corps"><input type="hidden" name="acidite"><input type="hidden" name="noteCommu"><input type="hidden" name="nbAvis">
@@ -927,6 +943,16 @@ const PLATS = [
   { nom: 'Dessert au chocolat', c: { liquoreux: .8, rouge: .5 }, r: ['Roussillon', 'Sud-Ouest'], g: ['Grenache'] },
   { nom: 'Galette des rois, brioche', c: { effervescent: .9, liquoreux: .8 }, r: ['Champagne', 'Loire'] }
 ];
+// familles de plats (Félix, 20/12/2026 : l'écran Accords doit se choisir d'un coup d'œil, pas en lisant une liste)
+const FAMILLES = {
+  apero:   { ic: '🥂', nom: 'Apéritif, entrées', plats: ['Apéritif, amuse-bouches', 'Charcuterie', 'Foie gras', 'Salade, crudités'] },
+  mer:     { ic: '🦞', nom: 'Poissons, fruits de mer', plats: ['Huîtres, coquillages', 'Crustacés, homard, langoustines', 'Poisson grillé', 'Poisson en sauce, beurre blanc', 'Saumon, thon', 'Sushis, cuisine japonaise'] },
+  rouge:   { ic: '🥩', nom: 'Viande rouge, gibier', plats: ['Bœuf grillé, côte de bœuf', 'Bœuf mijoté, bourguignon', 'Steak tartare, carpaccio', 'Agneau', 'Canard, magret, confit', 'Gibier à poil (chevreuil, sanglier)', 'Gibier à plume (faisan, perdreau)', 'Cassoulet'] },
+  volaille:{ ic: '🍗', nom: 'Volaille, porc, veau', plats: ['Volaille rôtie, poulet', 'Volaille à la crème, aux morilles', 'Porc rôti', 'Veau', 'Choucroute'] },
+  monde:   { ic: '🍕', nom: 'Du quotidien et d\'ailleurs', plats: ['Pâtes, lasagnes', 'Pizza', 'Barbecue, grillades', 'Raclette, tartiflette, fondue', 'Végétarien, légumes rôtis', 'Champignons, truffe', 'Cuisine thaïe, indienne, épicée', 'Cuisine marocaine, tajine'] },
+  fin:     { ic: '🧀', nom: 'Fromages, desserts', plats: ['Fromage de chèvre', 'Comté, fromages à pâte dure', 'Brie, camembert', 'Munster, fromages forts', 'Roquefort, fromages bleus', 'Dessert aux fruits, tarte', 'Dessert au chocolat', 'Galette des rois, brioche'] }
+};
+console.assert(PLATS.every(p => Object.values(FAMILLES).some(f => f.plats.includes(p.nom))) && Object.values(FAMILLES).every(f => f.plats.every(n => PLATS.some(p => p.nom === n))), 'FAMILLES et PLATS ne correspondent pas');
 
 let etat;
 let vue = 'dash', tri = { col: 'nom', asc: true }, editId = null, photoTmp = null, aBoire = null;
@@ -1326,7 +1352,7 @@ function demanderBoire(id, pos) {
   const v = vinById(id); if (!v || v.quantite < 1) return;
   aBoire = { id, pos };
   const f = $('#frmBoire'); f.reset(); f.date.value = aujourdhui();
-  if (vue === 'accords') { f.plat.value = $('#platQ').value; f.occasion.value = { quotidien: 'Tous les jours', amis: 'Dîner entre amis', grande: 'Grande occasion' }[$('#occasion').value]; }
+  if (vue === 'accords') { f.plat.value = accPlat || $('#platQ').value; f.occasion.value = { quotidien: 'Tous les jours', amis: 'Dîner entre amis', grande: 'Grande occasion' }[$('#occasion').value]; }
   const p = pos || v.positions.slice().sort(cmpRoute)[0];
   $('#boireVin').innerHTML = `${dot(v.couleur)}<b>${esc(nomCourt(v))}</b> — ${tagPhase(phase(v))}<br><span class="muted">${v.quantite} en stock${p ? ' · à prendre en <span class="code">' + esc(adresse(p)) + '</span>' : ''}</span>`;
   $('#dlgBoire').showModal();
@@ -1594,22 +1620,19 @@ function appliquerApp(f, nomApp) {   // appellation officielle : région et coul
 }
 let catSel = null, cepAuto = '';
 function cepagesDe(d, couleur) { const c = d.cep; if (!c) return ''; return (couleur === 'rouge' && c.r.length ? c.r : couleur === 'blanc' && c.b.length ? c.b : c.t).join(', '); }
-function rChoix() {   // appellations à choisir + sources du domaine
+function ligneCle(f) {   // à la création, seulement l'essentiel (Félix, 20/12/2026) : couleur, note, cépage majoritaire, région ; le reste est dans la fiche
+  const n = f.noteCommu && f.noteCommu.value;
+  return `<div class="muted" style="font-size:13px;margin-top:2px">${[COULEURS[f.couleur.value], n ? '★ ' + String(n).replace('.', ',') + '/5' : '', f.cepages.value.split(',')[0].trim(), f.region.value].filter(Boolean).map(esc).join(' · ')}</div>`;
+}
+function rChoix() {   // appellations à choisir ; critiques, profil et référentiel : seulement dans la fiche (Félix, 20/12/2026)
   const el = $('#catChoix'), d = catSel, f = $('#frm');
-  const crit = blocCritiques(lireForm()) + blocReferentiel(lireForm());
-  if (!d) { el.hidden = !crit; el.innerHTML = crit; return; }
-  if (d.cuv) { const c = d.cuv; el.hidden = false;
-    el.innerHTML = `<b>${esc(c.dom)} — ${esc(c.nom)}</b> <span class="muted">· prérempli d'après X-Wines${d.w ? ` · <a href="${esc(d.w)}" target="_blank" rel="noopener">Wikipédia</a>` : ''}${d.site ? ` · <a href="${esc(d.site)}" target="_blank" rel="noopener">site du domaine</a>` : ''}</span>
-      <div class="muted" style="font-size:12px;margin-top:4px">${[c.degre ? String(c.degre).replace('.', ',') + ' %' : '', c.corps ? 'corps ' + CORPS[c.corps] : '', c.acid ? 'acidité ' + ACIDITE[c.acid] : '',
-        c.note ? '★ ' + String(c.note).replace('.', ',') + '/5 sur ' + c.nb.toLocaleString('fr-FR') + ' avis d\'amateurs' : '', c.vmin ? 'millésimes ' + c.vmin + '–' + c.vmax : ''].filter(Boolean).join(' · ')}</div>
-      ${c.acc.length ? `<div class="muted" style="font-size:12px">Accords : ${esc(c.acc.join(', '))}</div>` : ''}${crit}`;
-    return; }
-  const liens = [d.w && `<a href="${esc(d.w)}" target="_blank" rel="noopener">Wikipédia</a>`, d.site && `<a href="${esc(d.site)}" target="_blank" rel="noopener">site du domaine</a>`].filter(Boolean).join(' · ');
+  if (!d) { el.hidden = true; return; }
+  if (d.cuv) { const c = d.cuv; el.hidden = false; el.innerHTML = `<b>${esc(c.dom)} — ${esc(c.nom)}</b>` + ligneCle(f); return; }
   const aps = d.a || [];
   el.hidden = false;
-  el.innerHTML = `<b>${esc(d.n)}</b> <span class="muted">· prérempli d'après ${SRC_DOM[d.src] || d.src}${aps.length && !d.ac ? ' et la liste INAO des appellations de ' + esc(d.l) : ''}${liens ? ' · ' + liens : ''}</span>`
+  el.innerHTML = `<b>${esc(d.n)}</b>` + ligneCle(f)
     + (aps.length > 1 ? `<div style="margin-top:6px"><span class="muted" style="font-size:12px">${d.ac ? 'Appellations du domaine' : 'Appellations possibles à ' + esc(d.l) + ' (INAO)'} :</span><br>${aps.map(a => `<button type="button" class="small ${norm(f.appellation.value) === norm(a) ? 'primary' : ''}" data-app="${esc(a)}">${esc(a)}</button>`).join(' ')}</div>` : '')
-    + crit + (d.cep ? `<div class="muted" style="font-size:12px;margin-top:4px">Encépagement du domaine : ${d.cep.r.length ? 'rouges ' + esc(d.cep.r.join(', ')) : ''}${d.cep.r.length && d.cep.b.length ? ' ; ' : ''}${d.cep.b.length ? 'blancs ' + esc(d.cep.b.join(', ')) : ''}${!d.cep.r.length && !d.cep.b.length ? esc(d.cep.t.join(', ')) : ''}</div>` : '');
+;
 }
 function choisirCatalogue(k) {
   const f = $('#frm'); catSel = null;
@@ -1639,7 +1662,7 @@ function choisirCatalogue(k) {
   $('#catQ').value = ''; $('#catRes').innerHTML = ''; rChoix(); majGardeHint();
   f.millesime.focus();
 }
-function majChoix(e) { if (['millesime', 'domaine', 'nom', 'appellation'].includes(e.target.name)) rChoix();
+function majChoix(e) { if (['domaine', 'nom', 'appellation', 'couleur', 'region', 'cepages'].includes(e.target.name)) rChoix();
   if (['boireDe', 'boireJusque'].includes(e.target.name)) { const f = $('#frm'); f.gardeSource.value = ''; f.gardeLien.value = ''; majGardeHint(); }   // années tapées à la main : « saisie manuelle »
 }
 $('#catChoix').addEventListener('click', e => { const b = e.target.closest('[data-app]'); if (!b) return; const f = $('#frm'); appliquerApp(f, b.dataset.app); if (catSel?.r) f.region.value = catSel.r; rChoix(); majGardeHint(); });
@@ -3044,13 +3067,21 @@ function rInv() {
 $('#invNouveau').onclick = () => { if (confirm('Commencer un nouvel inventaire (remet toutes les cases à « non vérifiée ») ?')) { etat.inventaire = { debut: aujourdhui(), faites: {} }; sauver(); rInv(); } };
 
 /* ---------- accords mets-vins ---------- */
-$('#platsList').innerHTML = PLATS.map(p => `<option value="${esc(p.nom)}">`).join('');
+$('#platsList').innerHTML = PLATS.map(p => `<option value="${esc(p.nom)}">`).join('');   // propositions du champ « Plat servi » (dégustation)
+// trois temps : une famille (grandes tuiles) ou une recherche, puis un plat, puis les bouteilles de la cave qui vont avec
+let accFam = '', accPlat = '';
 function rAccords() {
-  const q = norm($('#platQ').value);
-  const plats = q ? PLATS.filter(p => norm(p.nom).includes(q)) : [];
-  if (!q) { $('#reco').innerHTML = `<div class="card"><p>Choisissez un plat :</p><div class="row">${PLATS.map(p => `<button class="small" data-plat="${esc(p.nom)}">${esc(p.nom)}</button>`).join('')}</div></div>`; return; }
-  if (!plats.length) { $('#reco').innerHTML = '<div class="card empty">Plat inconnu. Ajoutez-le dans la liste PLATS du fichier, ou essayez un mot plus général.</div>'; return; }
-  const plat = plats[0], occ = $('#occasion').value;
+  const q = norm($('#platQ').value.trim()), plat = PLATS.find(p => p.nom === accPlat);
+  $('#occasion').hidden = !plat;
+  if (!plat) {
+    const liste = q ? PLATS.filter(p => norm(p.nom).includes(q)) : accFam ? PLATS.filter(p => FAMILLES[accFam].plats.includes(p.nom)) : null;
+    $('#reco').innerHTML = !liste
+      ? `<div class="familles">${Object.entries(FAMILLES).map(([k, f]) => `<button data-fam="${k}"><span aria-hidden="true">${f.ic}</span>${f.nom}</button>`).join('')}</div>`
+      : `${accFam && !q ? `<button class="link retour" data-fam="">← ${FAMILLES[accFam].ic} ${FAMILLES[accFam].nom}</button>` : ''}
+        ${liste.length ? `<div class="plats">${liste.map(p => `<button data-plat="${esc(p.nom)}">${esc(p.nom)}</button>`).join('')}</div>` : '<p class="muted">Aucun plat ne correspond. Essayez un mot plus simple (poisson, bœuf, fromage…).</p>'}`;
+    return;
+  }
+  const occ = $('#occasion').value;
   const st = etat.vins.filter(v => v.quantite > 0);
   const vals = st.map(valeurU).sort((a, b) => a - b);
   const rang = x => vals.length > 1 ? vals.indexOf(x) / (vals.length - 1) : .5;   // 0 = la moins chère, 1 = la plus chère
@@ -3066,21 +3097,27 @@ function rAccords() {
     const score = Math.round(100 * Math.min(1, .55 * accord + .3 * PH[phase(v)] + .15 * occScore));
     return { v, score, pourquoi: [COULEURS[v.couleur] + (plat.c[v.couleur] >= .9 ? ' : accord classique' : ' : accord possible'),
       okRegion ? v.region + ' : région conseillée' : null, cep.length ? cep.join(', ') + ' : cépage conseillé' : null, PHASES[phase(v)]].filter(Boolean).join(' · ') };
-  }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 10);
-  $('#reco').innerHTML = `<p><b>${esc(plat.nom)}</b> · couleurs conseillées : ${Object.entries(plat.c).sort((a, b) => b[1] - a[1]).map(([k]) => dot(k) + COULEURS[k]).join(', ')}${plat.g ? ` · cépages : ${plat.g.join(', ')}` : ''}</p>` +
-    (reco.length ? `<table><thead><tr><th>Score</th><th>Vin</th><th class="hide-sm">Pourquoi</th><th>Emplacement</th><th></th></tr></thead><tbody>${reco.map(({ v, score, pourquoi }) => `<tr style="--vc:var(--${v.couleur || 'autre'})"><td class="score">${score}%</td>
-      <td>${dot(v.couleur)}${lienVin(v)}<div class="muted" style="font-size:12px">${esc(v.domaine || '')} · ${v.quantite} bt</div></td>
-      <td class="hide-sm muted" style="font-size:13px">${esc(pourquoi)}</td><td>${emplacementCourt(v)}</td>
-      <td style="white-space:nowrap"><button class="small" data-boire="${v.id}">🍷 Boire</button> <button class="small" data-pick="${v.id}">🧺</button></td></tr>`).join('')}</tbody></table>`
-      : '<div class="card empty">Aucune bouteille de votre cave ne convient à ce plat.</div>');
+  }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 6);
+  // la réponse : les bouteilles de VOTRE cave, pas une théorie (le « pourquoi » reste en info-bulle)
+  $('#reco').innerHTML = `<button class="link retour" data-plat="">← ${esc(plat.nom)}</button>` +
+    (reco.length ? `<div class="acc-vins">${reco.map(({ v, score, pourquoi }) => `<div class="acc-vin" style="--vc:var(--${v.couleur || 'autre'})" title="${esc(pourquoi)}">
+      <button class="acc-b" data-fiche="${v.id}" aria-label="Fiche du vin">${v.photo ? `<img src="${v.photo}" alt="">` : bouteilleSvg(v)}</button>
+      <div class="acc-t"><b>${lienVin(v)}</b><div class="muted">${esc(v.domaine && v.domaine !== v.nom ? v.domaine : v.region || '')}</div>
+        <div class="acc-tags">${score >= 80 ? '<span class="tag">Accord idéal</span>' : ''}${tagPhase(phase(v))}</div>
+        <div class="muted">${emplacementCourt(v)} · ${v.quantite} bt</div>
+        <div class="row"><button class="small primary" data-boire="${v.id}">🍷 Boire</button><button class="small" data-pick="${v.id}">🧺 Prélever</button></div></div></div>`).join('')}</div>`
+      : `<div class="card empty">Rien dans votre cave pour ce plat. Il faudrait : ${Object.entries(plat.c).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => dot(k) + COULEURS[k]).join(' ou ')}.</div>`);
 }
 $('#reco').onclick = e => {
-  const t = e.target.closest('[data-plat],[data-boire],[data-pick]'); if (!t) return;
-  if (t.dataset.plat) { $('#platQ').value = t.dataset.plat; rAccords(); }
-  if (t.dataset.boire) demanderBoire(t.dataset.boire);
-  if (t.dataset.pick) ajouterPrelevement(t.dataset.pick);
+  const t = e.target.closest('[data-fam],[data-plat],[data-boire],[data-pick],[data-fiche]'); if (!t) return;
+  if (t.dataset.fam != null) { accFam = t.dataset.fam; accPlat = ''; rAccords(); }
+  else if (t.dataset.plat != null) { accPlat = t.dataset.plat; if (!accPlat && $('#platQ').value) $('#platQ').value = ''; rAccords(); window.scrollTo(0, 0); }
+  else if (t.dataset.boire) demanderBoire(t.dataset.boire);
+  else if (t.dataset.pick) ajouterPrelevement(t.dataset.pick);
+  else if (t.dataset.fiche) voirFiche(t.dataset.fiche);
 };
-['#platQ', '#occasion'].forEach(s => $(s).addEventListener('input', rAccords));
+$('#platQ').addEventListener('input', () => { accPlat = ''; rAccords(); });
+$('#occasion').addEventListener('input', rAccords);
 
 /* ---------- historique ---------- */
 const LIB_MOUV = { entree: '➕ Entrée', degustation: '🍷 Dégustée', prelevement: '🧺 Prélevée', inventaire: '🔎 Inventaire' };
@@ -3202,7 +3239,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:42";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:45";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
