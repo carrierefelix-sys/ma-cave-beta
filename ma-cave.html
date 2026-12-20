@@ -272,7 +272,7 @@ addEventListener('error', function (e) { var t = e.target;
   .v3::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(12,6,4,.55)); }   /* vignette, comme une photo */
   .v3-barre, .v3-bulle { z-index: 2; }
   /* cave frigo à part : pas d'outils de pièce (placement, plan 2D, ambiance du sol et des murs) */
-  body.salle-frigo #btnRay, body.salle-frigo #modesCave, body.salle-frigo #v-cave .row > .hint, body.salle-frigo [data-v3=amb] { display: none !important; }
+  body.salle-frigo #btnRay, body.salle-frigo #btnDecor,body.salle-frigo #modesCave, body.salle-frigo #v-cave .row > .hint, body.salle-frigo [data-v3=amb] { display: none !important; }
   /* ===== iPhone ===== */
   @media (max-width: 640px) {
     input, select, textarea { font-size: 16px; }   /* sous 16 px, Safari iOS zoome sur le champ touché */
@@ -585,6 +585,7 @@ addEventListener('error', function (e) { var t = e.target;
       <button id="btnSalle" class="cfg-only">+ Pièce</button>
       <button id="btnFrigo" class="cfg-only">+ Cave frigo</button>
       <button id="btnRay" class="cfg-only">+ Rayonnage</button>
+      <button id="btnDecor" class="cfg-only">+ Décor</button>
       <input id="caveQ" class="consult-only" placeholder="Trouver un vin ou une adresse (ex. R2-B-3)…" style="max-width:340px">
       <button id="btnEtiqTout" class="cfg-only">Étiquettes de la pièce</button>
       <span class="cfg-only hint" style="margin:0">Glissez les rayonnages sur le plan pour les placer, cliquez-en un pour le régler.</span>
@@ -1778,6 +1779,13 @@ $('#btnFrigo').onclick = () => {   // une cave frigo = une pièce à part (type 
     largeur: L, profondeur: st.D, x: +((s.largeur - L) / 2).toFixed(2), y: +((s.profondeur - st.D) / 2).toFixed(2), defaut: { ...st.defaut } });
   salleSel = s.id; raySel = r.id; rayOuvert = null; compSel = null; sauver(); rCave();
 };
+// décor (Félix, 20/12/2026 : « le tonneau n'a rien à faire dans rayonnage, il va dans + Décor »)
+// raccourci : un seul décor (le tonneau), posé tout de suite ; un menu de choix le jour où il y en aura d'autres
+$('#btnDecor').onclick = () => {
+  const s = etat.salles.find(x => x.id === salleSel), st = STYLES.tonneau, [x, y] = placeLibre(s, st.pasL, st.D);
+  const r = nouveauRayonnage(etat, { salle: s.id, code: prochainCode(st.prefixe), style: 'tonneau', colonnes: 1, niveaux: 1, largeur: st.pasL, profondeur: st.D, hauteur: st.pasH, x, y, defaut: { ...st.defaut } });
+  raySel = r.id; rayOuvert = null; compSel = null; sauver(); rCave();
+};
 $('#btnRay').onclick = () => ouvrirNouveauRay();
 function prochainCode(p = 'R') { let i = p === 'R' ? etat.rayonnages.length + 1 : 1; while (etat.rayonnages.some(r => r.code === p + i || r.codeB === p + i)) i++; return p + i; }
 $('#caveQ').addEventListener('input', () => rCave());
@@ -1960,7 +1968,7 @@ function panneauRayon(el) {
       <label>Longueur (m)<input data-r="largeur" type="number" min="0.2" step="0.05" value="${r.largeur}"></label>
       <label>Profondeur (m)<input data-r="profondeur" type="number" min="0.1" step="0.05" value="${r.profondeur}"></label>
       <label>Hauteur (m)<input data-r="hauteur" type="number" min="0.2" step="0.05" value="${r.hauteur}"></label>
-      <label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>
+      ${STYLES[r.style]?.deco ? '' : `<label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).filter(([, x]) => !x.deco).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>`}
       ${seul ? '' : `<label class="wide">Pièce<select data-r="salle">${etat.salles.filter(s => s.type !== 'frigo').map(s => `<option value="${s.id}" ${s.id === r.salle ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>`}
     </div>
     ${fr || deco ? '<div id="defCase" hidden></div>'
@@ -2846,7 +2854,8 @@ function placeLibre(s, w, h) {   // première place libre dans la pièce, avec u
 }
 function ouvrirNouveauRay() {
   const f = $('#frmRay'); f.reset();
-  $('#stylesRay').innerHTML = Object.entries(STYLES).map(([k, x], i) => `<label><input type="radio" name="modele" value="${k}" ${i ? '' : 'checked'}>${vignette(k)}<b>${x.nom}</b><span>${x.desc}</span></label>`).join('');
+  // le décor a son bouton à part (+ Décor)
+  $('#stylesRay').innerHTML = Object.entries(STYLES).filter(([, x]) => !x.deco).map(([k, x], i) => `<label><input type="radio" name="modele" value="${k}" ${i ? '' : 'checked'}>${vignette(k)}<b>${x.nom}</b><span>${x.desc}</span></label>`).join('');
   f.code.value = prochainCode(); majRay(); $('#dlgRay').showModal();
 }
 function majRay(garderGrille) {
@@ -3170,7 +3179,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:37";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:39";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
