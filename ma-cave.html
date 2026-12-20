@@ -1675,9 +1675,8 @@ function panneauRayon(el) {
       <label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>
       ${seul ? '' : `<label class="wide">Pièce<select data-r="salle">${etat.salles.filter(s => s.type !== 'frigo').map(s => `<option value="${s.id}" ${s.id === r.salle ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>`}
     </div>
-    ${fr ? `<div class="fgrid etroit" id="defCase"><label>Rangées de bouteilles par clayette<input data-d="prof" type="number" min="1" max="4" value="${r.defaut.prof || 1}"></label></div>`
-      : `<h3>Dans chaque case</h3><div class="fgrid etroit" id="defCase">${champsCase(r.defaut, 'd')}</div>`}
-    <p class="hint">${Object.keys(r.cases).length ? Object.keys(r.cases).length + ' case(s) réglée(s) différemment (à modifier depuis la vue du rayonnage).' : 'Pour une case différente, ouvrez le rayonnage et cliquez dessus.'}</p>
+    ${fr ? '<div id="defCase" hidden></div>' : `<h3>Dans chaque case</h3><div class="fgrid etroit" id="defCase">${champsCase(r.defaut, 'd')}</div>`}
+    <p class="hint" ${fr ? 'hidden' : ''}>${Object.keys(r.cases).length ? Object.keys(r.cases).length + ' case(s) réglée(s) différemment (à modifier depuis la vue du rayonnage).' : 'Pour une case différente, ouvrez le rayonnage et cliquez dessus.'}</p>
     <div class="row">${seul ? '' : '<button class="small" id="rotRay">↻ Tourner</button><button class="small" id="dupRay">⧉ Dupliquer</button>'}<button class="small" id="etqRay">🏷 Étiquettes</button><button class="small" id="supRay">${seul ? 'Supprimer cette cave frigo' : 'Supprimer'}</button></div>`;
   if (seul) {   // le nom de la cave frigo se règle ici, à la place du code
     el.querySelector('.fgrid').insertAdjacentHTML('afterbegin', `<label class="wide">Nom de la cave frigo<input id="nomFrigo" value="${esc(sf.nom)}"></label>`);
@@ -1690,6 +1689,8 @@ function panneauRayon(el) {
     else if (k === 'style') { r.style = i.value; if (r.style === 'frigo') { r.faces = 1; r.defaut = { ...STYLES.frigo.defaut }; } }
     else if (k === 'largeur' || k === 'profondeur' || k === 'hauteur') r[k] = Math.max(.1, num(i.value) || r[k]);
     else r[k] = Math.max(1, parseInt(i.value) || r[k]);
+    if (fr && k === 'colonnes') r.largeur = +(r.colonnes * STYLES.frigo.pasL).toFixed(2);   // le frigo s'élargit / grandit avec ses bouteilles et ses clayettes
+    if (fr && k === 'niveaux') r.hauteur = hauteurDefaut(r);
     if (k === 'salle') salleSel = r.salle;
     signalerPerte(); sauver(); rCave();
   });
@@ -2837,7 +2838,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 16:38";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 16:40";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
