@@ -1693,7 +1693,7 @@ function indexVX() {
 const PAYS = c => { try { return new Intl.DisplayNames(['fr'], { type: 'region' }).of(c); } catch { return c; } };
 const CORPS = ['', 'très léger', 'léger', 'moyen', 'corsé', 'très corsé'], ACIDITE = ['', 'faible', 'moyenne', 'élevée'];
 function cuvee(i) { const w = VX.vins[i]; return { i, nom: w[0], dom: VX.dom[w[1]], coul: w[2], cep: w[3].map(x => VX.cep[x]), acc: w[4].map(x => VX.acc[x]),
-  degre: w[5], corps: w[6], acid: w[7], reg: VX.reg[w[8]], pays: w[9], app: w[10], site: VX.site[w[11]], vmin: w[12], vmax: w[13], note: w[14], nb: w[15] }; }
+  degre: w[5], corps: w[6], acid: w[7], reg: VX.reg[w[8]], pays: w[9], app: w[10], site: VX.site[w[11]], vmin: w[12], vmax: w[13], note: w[14], nb: w[15], src: w[16] ? 'Wine Enthusiast' : 'X-Wines' }; }
 function chercherCuvees(mots, max = 12) {
   indexVX(); if (!VXcle) return [];
   const r = []; for (let i = 0; i < VXcle.length; i++) { const k = VXcle[i]; if (mots.every(m => k.includes(m))) r.push(i); }
@@ -1781,7 +1781,7 @@ function rCatalogue() {
     .map(a => ({ t: 'app', a, lib: a.n, sous: [a.y ? paysApp(a) : '', a.r, a.s, a.c.map(c => COULEURS[c]).join(', ')].filter(Boolean).join(' · '), src: 'Appellation · ' + (a.y ? 'registre UE' : 'INAO') }));
   const cuvs = chercherCuvees(mots).map(c => ({ t: 'cuv', c, lib: c.nom === c.dom ? c.dom : c.dom + ' — ' + c.nom,
     sous: [c.app || c.reg, c.pays !== 'FR' ? PAYS(c.pays) : '', c.cep.slice(0, 4).join(', '), c.note ? '★ ' + String(c.note).replace('.', ',') + '/5 (' + c.nb.toLocaleString('fr-FR') + ' avis)' : ''].filter(Boolean).join(' · '),
-    src: 'Cuvée · X-Wines', coul: c.coul }));
+    src: 'Cuvée · ' + c.src, coul: c.coul }));
   catListe = [...mes.slice(0, 8), ...cuvs, ...doms, ...apps];
   el.innerHTML = catListe.map((x, i) => `<button type="button" data-cat="${i}">${x.t === 'vin' ? dot(x.v.couleur) : x.t === 'cuv' ? dot(x.coul) : ''}<span><b>${esc(x.lib)}</b>${x.sous ? `<br><span class="muted" style="font-size:12px">${esc(x.sous)}</span>` : ''}</span><span class="src">${x.src}</span></button>`).join('')
     + (catPret ? '' : '<p class="muted" style="font-size:12px;margin:4px 0">Chargement du catalogue…</p>')
@@ -1831,7 +1831,7 @@ function choisirCatalogue(k) {
       const d = CAT_DOM.find(d => norm(d.n) === norm(c.dom));
       if (d) { f.lienWiki.value = d.w || ''; if (!f.lienSite.value) f.lienSite.value = d.site || '';
         const cw = cepagesDe(d, f.couleur.value); if (cw && cw.split(',').length > c.cep.length) f.cepages.value = cw; }   // encépagement Wikipédia plus complet
-      catSel = { n: c.dom, src: 'X-Wines', site: f.lienSite.value, w: f.lienWiki.value, cuv: c }; }
+      catSel = { n: c.dom, src: c.src, site: f.lienSite.value, w: f.lienWiki.value, cuv: c }; }
   }
   $('#catQ').value = ''; $('#catRes').innerHTML = ''; rChoix(); majGardeHint();
   f.millesime.focus();
@@ -2452,8 +2452,8 @@ const AMBIANCES = {"sol": [{"id": "tomettes", "nom": "Tomettes", "m": 1.6}, {"id
 /* ================= VUE 3D DE LA CAVE =================
    Repère : x = largeur de la pièce, z = profondeur, y = hauteur (mètres), origine au centre de la pièce.
    Repère d'un rayonnage : x le long des colonnes, y vers le haut, face A côté +z, face B côté -z. */
-const VERRE = { rouge: '#16220f', blanc: '#5d6a24', rose: '#e39aa2', effervescent: '#102413', liquoreux: '#3a1f06', autre: '#3d3d3d' };
-const CAPSULE = { rouge: '#6a1230', blanc: '#e4d08a', rose: '#ec9db5', effervescent: '#d8b54c', liquoreux: '#9c7a32', autre: '#9a9a9a' };
+const VERRE = { rouge: '#16220f', blanc: '#5d6a24', rose: '#8e4a40', effervescent: '#102413', liquoreux: '#3a1f06', autre: '#3d3d3d' };
+const CAPSULE = { rouge: '#6a1230', blanc: '#e4d08a', rose: '#b9828c', effervescent: '#d8b54c', liquoreux: '#9c7a32', autre: '#9a9a9a' };
 const RB = .037, LB = .30;          // rayon et longueur d'une bouteille de 75 cl
 // formats (Félix, 20/12/2026 : « ranger des formats de bouteilles différents ») : diamètre et longueur relatifs à la 75 cl, d'après les cotes courantes
 const FORMATS = [[37.5, .84, .83], [75, 1, 1], [150, 1.4, 1.17], [300, 1.67, 1.5], [600, 2.1, 1.85]];
@@ -2484,7 +2484,17 @@ function profilB(f) {   // demi-profil (rayon, hauteur) d'une 75 cl de 30 cm, fo
 }
 const PAPIERS = ['#efe6d2', '#f6f1e6', '#e8dcc0', '#f2ece0', '#d9c9a3', '#2b2a2e'];   // crème, blanc, ivoire, kraft, et une étiquette noire de temps en temps
 const papierVin = v => { let h = 0; for (const c of String(v.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return lin(PAPIERS[h % PAPIERS.length]); };   // même papier pour toutes les bouteilles d'un vin
-const lin = c => new THREE.Color(c).convertSRGBToLinear();   // r147 lit '#rrggbb' comme une valeur linéaire : le verre paraissait vert pâle, la capsule rose
+const lin = c => new THREE.Color(c).convertSRGBToLinear();
+const USE = new Set(['bois', 'boisV', 'pierre', 'caisse']);   // matériaux qui reçoivent une nuance d'usure par pièce
+function usure(cle, i) {   // nuance stable (même résultat à chaque construction) : clarté 0,82 à 1,04, un peu plus chaud ou plus gris
+  let h = 2166136261; for (const c of cle + ':' + i) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const a = (h & 1023) / 1023, b = ((h >>> 10) & 1023) / 1023, k = .82 + a * .22;
+  return new THREE.Color(k * (1 + (b - .5) * .06), k, k * (1 - (b - .5) * .1));
+}
+function poussiere(c, v) {   // vieux millésime : voile gris-beige sur le verre (dès 8 ans, jusqu'à 30 %)
+  const age = new Date().getFullYear() - (+v.millesime || 9999);
+  return age >= 8 ? c.lerp(lin('#6e675a'), Math.min(.3, (age - 7) * .025)) : c;
+}   // r147 lit '#rrggbb' comme une valeur linéaire : le verre paraissait vert pâle, la capsule rose
 const G3 = { ok: null };
 const ctl = { target: null, r: 9, th: .6, ph: .95, goal: null };
 
@@ -2967,13 +2977,17 @@ function construire3D() {
       }
       G3.parCase.set(k, refs);
     }
-    for (const [mat, list] of Object.entries(L3.boites)) inst(rg, G3.geo.boite, G3.mat[mat], list, mat === 'etiq' ? it => it.c : null, !['caisseVide', 'etiq', 'vitre', 'ampoule'].includes(mat));
+    // usure : chaque planche, montant ou pierre a sa nuance (plus ou moins claire, plus ou moins chaude), comme du vrai bois patiné
+    for (const [mat, list] of Object.entries(L3.boites)) if (USE.has(mat)) list.forEach((it, i) => it.c = usure(r.id + mat, i));
+    L3.traverses.forEach((it, i) => it.c = usure(r.id + 't', i));
+    for (const [mat, list] of Object.entries(L3.boites)) if (USE.has(mat)) inst(rg, G3.geo.boite, G3.mat[mat], list, it => it.c, true);
+    for (const [mat, list] of Object.entries(L3.boites)) if (!USE.has(mat)) inst(rg, G3.geo.boite, G3.mat[mat], list, mat === 'etiq' ? it => it.c : null, !['caisseVide', 'etiq', 'vitre', 'ampoule'].includes(mat));
     inst(rg, G3.geo.cyl, G3.mat.metal, L3.tiges);
-    if (L3.traverses.length) inst(rg, L3.geoT, G3.mat.bois, L3.traverses).userData.geoJetable = true;
+    if (L3.traverses.length) inst(rg, L3.geoT, G3.mat.bois, L3.traverses, it => it.c).userData.geoJetable = true;
     inst(rg, G3.geo.tube, G3.mat.tube, L3.tubes); inst(rg, G3.geo.tore, G3.mat.tube, L3.tores, null, false);
     for (const fo of Object.keys(FORMES)) {   // un lot d'instances par forme
       const l = bt.filter(b => b.fo === fo); if (!l.length) continue;
-      const mV = inst(rg, G3.geo.bout[fo].verre, G3.mat.verre, l, b => lin(VERRE[b.v.couleur] || VERRE.autre), true);
+      const mV = inst(rg, G3.geo.bout[fo].verre, G3.mat.verre, l, b => poussiere(lin(VERRE[b.v.couleur] || VERRE.autre), b.v), true);
       const mC = inst(rg, G3.geo.bout[fo].capsule, G3.mat.capsule, l, b => lin(CAPSULE[b.v.couleur] || CAPSULE.autre), false);
       const mE = inst(rg, G3.geo.bout[fo].etiqRangee, G3.mat.etiqRangee, l.map(b => ({ m: b.me, v: b.v })), b => papierVin(b.v), false);
       l.forEach((b, i) => { b.mV = mV; b.mC = mC; b.mE = mE; b.i = i; });
@@ -3187,7 +3201,7 @@ function demarrerAnim3D(b) {
   if (mode === 'aucune') return;
   const obj = new T.Group();
   const gb = G3.geo.bout[b.fo], corps = new T.Group(); corps.scale.set(b.kr, b.kl, b.kr);   // le format agrandit la bouteille ; obj ne porte que l'échelle de l'animation
-  const verre = new T.Mesh(gb.verreFin, G3.mat.verre.clone()); verre.material.color.copy(lin(VERRE[b.v.couleur] || VERRE.autre));
+  const verre = new T.Mesh(gb.verreFin, G3.mat.verre.clone()); verre.material.color.copy(poussiere(lin(VERRE[b.v.couleur] || VERRE.autre), b.v));
   const caps = new T.Mesh(gb.capsule, G3.mat.capsule.clone()); caps.material.color.copy(lin(CAPSULE[b.v.couleur] || CAPSULE.autre));
   // l'étiquette : la photo prise du vin, plaquée sur le verre (Félix, 20/12/2026), sinon une étiquette dessinée ; autour, le verre reste visible
   const etq = new T.Mesh(gb.etiquette, new T.MeshStandardMaterial({ map: texEtiquette(b.v, gb.f), alphaTest: .5, roughness: .62, envMapIntensity: .35 }));
@@ -4058,7 +4072,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 23:37";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 23:44";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
