@@ -206,6 +206,29 @@ addEventListener('error', function (e) { var t = e.target;
   .resume-ray { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .resume-ray .barre { flex: 1; height: 6px; border-radius: 3px; background: #eee3e6; overflow: hidden; }
   .resume-ray .barre i { display: block; height: 100%; background: var(--accent); }
+  /* vue d'ensemble de Ma cave : résumé, onglets Rayonnages / Vins, filtres en pastilles, listes */
+  .vc-tete h3 { margin: 0 0 2px; } .vc-tete p { margin: 0; color: var(--muted); } .vc-tete p b { color: var(--ink); font-weight: 600; }
+  .vc-ranger { margin-top: 8px; min-height: 36px; padding: 6px 12px; border-radius: 18px; font-size: 14px; border: 1px solid var(--or2, var(--line)); color: var(--or, var(--accent)); background: none; }
+  .onglets-vc { display: flex; gap: 4px; margin: 14px 0 10px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+  .onglets-vc button { flex: 1; min-height: 36px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 14px; box-shadow: none; }
+  .onglets-vc button.on { background: rgba(233,207,142,.16); color: var(--ink); font-weight: 600; }
+  .puces { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .puces::-webkit-scrollbar { display: none; }
+  .puce { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 12px; border-radius: 17px; font-size: 13px; white-space: nowrap; border: 1px solid var(--line); background: none; color: var(--muted); box-shadow: none; }
+  .puce small { opacity: .7; } .puce .dot { margin: 0; }
+  .puce.on { border-color: var(--or, var(--accent)); color: var(--ink); background: rgba(233,207,142,.12); }
+  .liste-cave { display: flex; flex-direction: column; }
+  .lc-ligne { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 4px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; text-align: left; color: var(--ink); font-size: 14px; min-height: 52px; }
+  .lc-ligne:last-child { border-bottom: 0; }
+  .lc-ligne > .code { flex: none; min-width: 58px; font-size: 15px; }
+  .lc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; } .lc-t > span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lc-t .dot { margin-right: 3px; }
+  .lc-n { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 13px; color: var(--muted); }
+  .lc-barre { display: block; width: 72px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .lc-barre i { display: block; height: 100%; background: var(--laiton, var(--accent)); }
+  .lc-vin { border-left: 3px solid var(--vc, var(--line)); padding-left: 10px; } .lc-vin .lc-t b { font-weight: 500; }
+  .lc-vin { flex-wrap: wrap; row-gap: 6px; } .lc-vin .lc-t > span { overflow: visible; }
+  .lc-cases { flex-basis: 100%; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; } .lc-cases .code { min-height: 28px; padding: 2px 8px; font-size: 12px; }
   #print { display: none; }
   @media (max-width: 640px) { main { padding: 12px; } .hide-sm { display: none; } .case { width: 70px; } }
   @media print {
@@ -355,6 +378,8 @@ addEventListener('error', function (e) { var t = e.target;
     body.cave3d.feuille-infos #caveCote, body.cave3d.feuille-ranger #caveCote { display: flex !important; position: fixed; z-index: 34; left: 0; right: 0; min-width: 0 !important;
           bottom: calc(66px + env(safe-area-inset-bottom)); max-height: 36vh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
           padding: 0 10px 12px; background: var(--bg); border-top: .5px solid var(--or2); border-radius: 14px 14px 0 0; box-shadow: 0 -16px 40px rgba(0,0,0,.45); }
+    body.cave3d.feuille-infos #caveCote:has(.vue-cave) { max-height: 64vh; }   /* vue d'ensemble : filtres et listes ont besoin de hauteur ; la case reste à 36vh */
+    body.cave3d #caveCote .vue-cave .vc-tete h3 { display: none; }   /* le nom de la pièce est déjà dans le menu du haut */
     body.cave3d.feuille-infos #v-cave .v3, body.cave3d.feuille-ranger #v-cave .v3 { bottom: calc(var(--hf, 36vh) + 60px + env(safe-area-inset-bottom)); }   /* la 3D se range au-dessus de la feuille : la case choisie reste visible */
     body.cave3d .feuille-ferme { display: block; position: sticky; top: 0; z-index: 1; align-self: flex-end; margin: 0 -10px -6px 0; border: 0; background: var(--bg); color: var(--muted); font-size: 18px; padding: 8px 14px; }
     body.cave3d.feuille-infos #rangerPanel, body.cave3d.feuille-ranger #caveRes, body.cave3d.feuille-ranger #cavePanel { display: none !important; }
@@ -865,7 +890,7 @@ addEventListener('error', function (e) { var t = e.target;
    ===================================================================== */
 const CLE = 'maCave.v1';
 const COULEURS = { rouge: 'Rouge', blanc: 'Blanc', rose: 'Rosé', effervescent: 'Effervescent', liquoreux: 'Liquoreux / doux', autre: 'Autre' };
-const PHASES = { jeune: 'Trop jeune', pret: 'Prêt à boire', apogee: 'Apogée', declin: 'À boire vite', inconnu: 'Fenêtre à renseigner' };
+const PHASES = { jeune: 'Trop jeune', pret: 'Prêt à boire', apogee: 'Apogée', declin: 'À boire vite', inconnu: 'Garde inconnue' };
 const TYPES_CASE = {
   alveoles: 'Alvéoles (une bouteille par place)',
   casier: 'Casier (plusieurs bouteilles en vrac)',
@@ -2163,13 +2188,52 @@ function resumeConsult(el, occ) {   // ma cave : état de la pièce ou du rayonn
     el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 style="margin:0">${r.style === 'caisse' ? 'Caisse' : r.style === 'tonneau' ? 'Tonneau' : 'Rayonnage'} ${esc(r.code)}</h3>${r.style === 'tonneau' ? '' : `<button class="small primary" data-ouvrir="${r.id}">Ouvrir</button>`}</div>
       <p class="hint">${r.style === 'tonneau' ? 'Décor.' : `${occRay(r)}/${capaRay(r)} bouteilles · ${r.style === 'caisse' ? r.niveaux + ' caisse(s)' : `${r.colonnes} colonnes × ${r.niveaux} niveaux`}${r.faces > 1 ? ' · dos à dos' : ''}`}</p>
       ${Object.entries(vins).sort((a, b) => b[1] - a[1]).map(([id, n]) => { const v = vinById(id); return `<p style="margin:4px 0">${dot(v.couleur)}${lienVin(v)} ×${n}</p>`; }).join('') || (r.style === 'tonneau' ? '' : '<p class="muted">Vide.</p>')}`;
-  } else {
-    const rs = etat.rayonnages.filter(x => x.salle === s.id && x.style !== 'tonneau'), n = rs.reduce((a, x) => a + occRay(x), 0), cap = rs.reduce((a, x) => a + capaRay(x), 0);
-    el.innerHTML = `<h3>${esc(s.nom)}</h3><p class="hint">${n} bouteilles rangées · ${cap - n} places libres · ${rs.length} rayonnage(s)</p>
-      ${rs.sort((a, b) => a.code.localeCompare(b.code, 'fr', { numeric: true })).map(ligne).join('') || '<p class="muted">Aucun rayonnage : créez-les avec la roue crantée, en haut à droite (Construction de la cave).</p>'}
-      <p class="hint" style="margin-top:10px">Cliquez un rayonnage pour l'ouvrir, puis une case pour voir ses bouteilles.</p>`;
-  }
+  } else return vueCave(el, s);
   el.querySelectorAll('[data-ouvrir]').forEach(b => b.onclick = () => { rayOuvert = raySel = b.dataset.ouvrir; faceSel = 'A'; compSel = null; rCave(); });
+}
+// vue d'ensemble (Félix, 20/12/2026 : « une belle fenêtre avec des filtres et des listes propres en dessous ») :
+// un résumé, deux listes (rayonnages, vins) et des filtres en pastilles qui les trient
+let filtreCave = { liste: 'ray', occ: 'occupes', coul: '', ph: '' };
+const pl = (n, mot, mots = mot + 's') => `${n.toLocaleString('fr-FR')} ${n > 1 ? mots : mot}`;
+const codeRay = r => r.faces > 1 && r.codeB ? `${r.code} / ${r.codeB}` : r.code;   // un dos à dos à deux codes se lit sous ses deux noms, comme dans la 3D
+function vueCave(el, s) {
+  const F = filtreCave, rs = etat.rayonnages.filter(x => x.salle === s.id && x.style !== 'tonneau');
+  const occ = new Map(rs.map(r => [r.id, occRay(r)])), n = rs.reduce((a, r) => a + occ.get(r.id), 0), cap = rs.reduce((a, r) => a + capaRay(r), 0);
+  const ici = new Set(rs.map(r => r.id)), aRanger = etat.vins.filter(v => nonRangees(v) > 0);
+  const vins = etat.vins.map(v => ({ v, pos: v.positions.filter(p => ici.has(p.ray)) })).filter(x => x.pos.length);
+  const puce = (k, val, txt, nb) => `<button class="puce${F[k] === val ? ' on' : ''}" data-f="${k}" data-val="${val}">${txt}${nb != null ? ` <small>${nb}</small>` : ''}</button>`;
+  let corps;
+  if (F.liste === 'ray') {
+    const vides = rs.filter(r => !occ.get(r.id)).length, liste = rs.filter(r => F.occ === 'tous' || (F.occ === 'vides') === !occ.get(r.id))
+      .sort((a, b) => F.occ === 'occupes' ? occ.get(b.id) - occ.get(a.id) : a.code.localeCompare(b.code, 'fr', { numeric: true }));
+    corps = `<div class="puces">${puce('occ', 'occupes', 'Occupés', rs.length - vides)}${puce('occ', 'vides', 'Vides', vides)}${puce('occ', 'tous', 'Tous', rs.length)}</div>
+      <div class="liste-cave">${liste.map(r => { const o = occ.get(r.id), c = capaRay(r);
+        const coul = [...new Set(etat.vins.filter(v => v.positions.some(p => p.ray === r.id)).map(v => v.couleur))];
+        return `<button class="lc-ligne" data-ouvrir="${r.id}"><b class="code">${esc(codeRay(r))}</b>
+          <span class="lc-t"><span>${r.style === 'caisse' ? pl(r.niveaux, 'caisse') : esc(STYLES[r.style]?.nom || '')}</span>${coul.length ? `<span>${coul.map(k => dot(k)).join('')}</span>` : ''}</span>
+          <span class="lc-n">${o ? `${pl(o, 'bouteille')}` : 'vide'}<i class="lc-barre"><i style="width:${c ? Math.max(o ? 4 : 0, Math.round(o / c * 100)) : 0}%"></i></i></span></button>`; }).join('')
+        || `<p class="muted">${rs.length ? 'Aucun rayonnage dans ce filtre.' : 'Aucun rayonnage : créez-les avec la roue crantée, en haut à droite (Construction de la cave).'}</p>`}</div>`;
+  } else {
+    const couls = [...new Set(vins.map(x => x.v.couleur))], phs = [...new Set(vins.map(x => phase(x.v)))].filter(p => PHASES[p]);
+    const liste = vins.filter(x => (!F.coul || x.v.couleur === F.coul) && (!F.ph || phase(x.v) === F.ph)).sort((a, b) => b.pos.length - a.pos.length);
+    corps = `<div class="puces">${puce('coul', '', 'Toutes')}${couls.map(k => puce('coul', k, dot(k) + esc(COULEURS[k] || k))).join('')}</div>
+      ${phs.length > 1 ? `<div class="puces">${puce('ph', '', 'Toutes phases')}${phs.map(p => puce('ph', p, esc(PHASES[p]))).join('')}</div>` : ''}
+      <div class="liste-cave">${liste.map(({ v, pos }) => { const cases = {}; pos.forEach(p => { const k = ck(p.ray, p.face, p.col, p.niv); cases[k] = (cases[k] || 0) + 1; });
+        const ks = Object.keys(cases);
+        return `<div class="lc-ligne lc-vin" style="--vc:var(--${v.couleur || 'autre'})"><span class="lc-t"><b>${lienVin(v)}</b><span>${tagPhase(phase(v))}</span></span>
+          <span class="lc-n">${pl(pos.length, 'bouteille')}</span><span class="lc-cases">${ks.slice(0, 4).map(k => { const [r, f, c, nv] = k.split('|'); return `<button class="code" data-go="${k}">${esc(codeCase(rayById(r), f, +c, +nv))}</button>`; }).join('')}${ks.length > 4 ? `<small class="muted">+${ks.length - 4}</small>` : ''}</span></div>`; }).join('')
+        || '<p class="muted">Aucun vin dans ce filtre.</p>'}</div>`;
+  }
+  el.innerHTML = `<div class="vue-cave"><div class="vc-tete"><h3>${esc(s.nom)}</h3><p><b>${pl(n, 'bouteille')}</b> · ${pl(cap - n, 'place libre', 'places libres')}</p>
+      ${aRanger.length ? `<button class="vc-ranger" data-ranger="${aRanger[0].id}">${pl(aRanger.reduce((a, v) => a + nonRangees(v), 0), 'bouteille')} à ranger →</button>` : ''}</div>
+    <div class="onglets-vc">${[['ray', 'Rayonnages'], ['vins', 'Vins']].map(([k, t]) => `<button data-f="liste" data-val="${k}" class="${F.liste === k ? 'on' : ''}">${t}</button>`).join('')}</div>${corps}</div>`;
+  el.firstElementChild.onclick = e => {   // sur le contenu, pas sur #cavePanel : les autres panneaux qu'il affiche gardent leurs propres clics
+    const b = e.target.closest('[data-f],[data-ouvrir],[data-go],[data-ranger]'); if (!b) return;
+    if (b.dataset.f) { F[b.dataset.f] = b.dataset.val; vueCave(el, s); }
+    else if (b.dataset.ouvrir) { rayOuvert = raySel = b.dataset.ouvrir; faceSel = 'A'; compSel = null; rCave(); }
+    else if (b.dataset.go) allerCase(b.dataset.go);
+    else if (b.dataset.ranger) allerRanger(b.dataset.ranger);
+  };
 }
 function panneauCase0(el, occ) {
   const r = rayById(rayOuvert), { face, col, niv } = compSel, cfg = cfgCase(r, face, col, niv), cap = capa(cfg);
@@ -3674,7 +3738,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 19:38";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 20:04";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
