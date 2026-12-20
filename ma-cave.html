@@ -827,7 +827,10 @@ const lettreCol = c => { let t = ''; for (c = +c; c > 0; c = Math.floor((c - 1) 
 const numNiv = (r, niv) => r.niveaux - niv + 1;                      // 1 = niveau du haut
 const cote = f => f === 'B' ? 2 : 1;
 const nomCase = (r, col, niv) => `${lettreCol(col)}-${numNiv(r, niv)}`;
-const codeCase = (r, face, col, niv) => `${r.code}${r.faces > 1 ? '/' + cote(face) : ''}-${nomCase(r, col, niv)}`;
+// rayonnage dos à dos : chaque côté peut avoir son propre code (r.codeB pour le côté 2, Félix 20/12/2026) ; sinon R2/1, R2/2
+const codeFace = (r, f) => r.faces > 1 && r.codeB ? (f === 'B' ? r.codeB : r.code) : r.code + (r.faces > 1 ? '/' + cote(f) : '');
+const nomCote = (r, f) => 'Côté ' + (r.faces > 1 && r.codeB ? codeFace(r, f) : cote(f));
+const codeCase = (r, face, col, niv) => `${codeFace(r, face)}-${nomCase(r, col, niv)}`;
 function libPos(c, pos) {
   if (c.type === 'alveoles') {
     const cap = c.cap || 1, prof = c.prof || 1, x = pos % cap + 1, d = Math.floor(pos / cap);
@@ -1559,7 +1562,7 @@ $('#btnFrigo').onclick = () => {   // une cave frigo = une pièce à part (type 
   salleSel = s.id; raySel = r.id; rayOuvert = null; compSel = null; sauver(); rCave();
 };
 $('#btnRay').onclick = () => ouvrirNouveauRay();
-function prochainCode() { let i = etat.rayonnages.length + 1; while (etat.rayonnages.some(r => r.code === 'R' + i)) i++; return 'R' + i; }
+function prochainCode() { let i = etat.rayonnages.length + 1; while (etat.rayonnages.some(r => r.code === 'R' + i || r.codeB === 'R' + i)) i++; return 'R' + i; }
 $('#caveQ').addEventListener('input', () => rCave());
 $('#btnEtiqTout').onclick = () => etiquettes(etat.rayonnages.filter(r => r.salle === salleSel));
 
@@ -1613,8 +1616,11 @@ function rSol(occ, rech) {
     return `<g class="ray" data-ray="${r.id}">
       <rect x="${x}" y="${y}" width="${w * k}" height="${h * k}" rx="3" fill="${hl ? '#ffe680' : `rgba(122,31,61,${.08 + taux * .5})`}" stroke="${sel ? '#ffb300' : '#7a1f3d'}" stroke-width="${sel ? 3 : 1.2}"/>
       ${faces}
-      <text x="${x + w * k / 2}" y="${y + h * k / 2 + 4}" text-anchor="middle" font-size="${Math.max(10, Math.min(15, Math.min(w, h) * k * .45))}" font-weight="700" fill="#2b2226" pointer-events="none">${esc(r.code)}</text>
-      <title>${esc(r.code)} · ${n}/${cap} bouteilles (${Math.round(taux * 100)} %)${r.faces > 1 ? ' · dos à dos' : ''}</title></g>`;
+      ${(r.faces > 1 && r.codeB ? [['A', r.code], ['B', r.codeB]] : [[null, r.code]]).map(([f, t]) => {   // dos à dos avec un code par côté : chaque code contre son côté
+        const fs = Math.max(10, Math.min(15, Math.min(w, h) * k * .45)), cx = x + w * k / 2, cy = y + h * k / 2;
+        const [a, b, c, d] = f ? cote(f) : [cx, cy, cx, cy], px = f ? cx + ((a + c) / 2 - cx) * .55 : cx, py = f ? cy + ((b + d) / 2 - cy) * .55 : cy;
+        return `<text x="${px}" y="${py + fs * .35}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="#2b2226" pointer-events="none">${esc(t)}</text>`; }).join('')}
+      <title>${esc(r.code)}${r.faces > 1 && r.codeB ? ' / ' + esc(r.codeB) : ''} · ${n}/${cap} bouteilles (${Math.round(taux * 100)} %)${r.faces > 1 ? ' · dos à dos' : ''}</title></g>`;
   }).join('');
   $('#caveMain').innerHTML = `<div class="sol"><svg id="solSvg" viewBox="0 0 ${W} ${H}">
     <rect x="${o}" y="${o}" width="${s.largeur * k}" height="${s.profondeur * k}" fill="#fcfafa" stroke="#2b2226" stroke-width="2"/>${g}
@@ -1654,7 +1660,7 @@ let dernierClic = { id: null, t: 0 };
 function rRayon(occ, rech) {
   const r = rayById(rayOuvert); if (!facesDe(r).includes(faceSel)) faceSel = 'A';
   let h = `<div class="row" style="margin-bottom:8px"><button id="retourSol">← Plan de la pièce</button><b style="font-size:17px">Rayonnage ${esc(r.code)}</b>
-    ${r.faces > 1 ? facesDe(r).map(f => `<button class="small ${f === faceSel ? 'primary' : ''}" data-face="${f}">Côté ${cote(f)}</button>`).join('') : ''}
+    ${r.faces > 1 ? facesDe(r).map(f => `<button class="small ${f === faceSel ? 'primary' : ''}" data-face="${f}">${esc(nomCote(r, f))}</button>`).join('') : ''}
     <span class="muted">${occRay(r)}/${capaRay(r)} bouteilles</span></div><div class="elev"><table><tr><th></th>`;
   for (let c = 1; c <= r.colonnes; c++) h += `<th>${lettreCol(c)}</th>`;
   h += '</tr>';
@@ -1728,7 +1734,8 @@ function panneauRayon(el) {
   el.innerHTML =`<div class="row" style="justify-content:space-between"><h3 style="margin:0">Rayonnage ${esc(r.code)}</h3><button class="small primary" id="ouvrirRay">Voir de face</button></div>
     <p class="hint">${occRay(r)}/${capaRay(r)} bouteilles · ${r.colonnes * r.niveaux * r.faces} cases</p>
     <div class="fgrid etroit">
-      <label>Code<input data-r="code" value="${esc(r.code)}"></label>
+      <label>${r.faces > 1 && !fr ? 'Code côté 1' : 'Code'}<input data-r="code" value="${esc(r.code)}"></label>
+      ${r.faces > 1 && !fr ? `<label>Code côté 2<input data-r="codeB" value="${esc(r.codeB || '')}" placeholder="${esc(r.code)}/2"></label>` : ''}
       ${fr ? '' : `<label>Faces<select data-r="faces"><option value="1" ${r.faces === 1 ? 'selected' : ''}>1 (contre un mur)</option><option value="2" ${r.faces === 2 ? 'selected' : ''}>2 (dos à dos)</option></select></label>`}
       <label>${fr ? 'Bouteilles par clayette' : 'Cases en largeur'}<input data-r="colonnes" type="number" min="1" max="60" value="${r.colonnes}"></label>
       <label>${fr ? 'Clayettes' : 'Cases en hauteur'}<input data-r="niveaux" type="number" min="1" max="40" value="${r.niveaux}"></label>
@@ -1747,7 +1754,9 @@ function panneauRayon(el) {
   }
   el.querySelectorAll('[data-r]').forEach(i => i.onchange = () => {
     const k = i.dataset.r;
-    if (k === 'code') { const v = i.value.trim().toUpperCase(); if (v && !etat.rayonnages.some(x => x !== r && x.code === v)) r.code = v; else alert('Code vide ou déjà utilisé.'); }
+    const pris = v => etat.rayonnages.some(x => (x !== r && x.code === v) || x.codeB === v) || (k === 'codeB' && v === r.code);   // un code ne sert qu'une fois, côtés compris
+    if (k === 'code') { const v = i.value.trim().toUpperCase(); if (v && !pris(v)) r.code = v; else alert('Code vide ou déjà utilisé.'); }
+    else if (k === 'codeB') { const v = i.value.trim().toUpperCase(); if (!v || v === r.codeB) r.codeB = v; else if (!pris(v)) r.codeB = v; else alert('Code déjà utilisé.'); }
     else if (k === 'salle') r.salle = i.value;
     else if (k === 'style') { r.style = i.value; if (r.style === 'frigo') { r.faces = 1; r.defaut = { ...STYLES.frigo.defaut }; } }
     else if (k === 'largeur' || k === 'profondeur' || k === 'hauteur') r[k] = Math.max(.1, num(i.value) || r[k]);
@@ -1803,7 +1812,7 @@ function panneauCase0(el, occ) {
   const grp = {}; cont.forEach(o => (grp[o.v.id] ||= []).push(o.p));
   const vR = vinById(rangerVin);
   let h = `<h3><span class="code" style="font-size:15px">${esc(codeCase(r, face, col, niv))}</span></h3>
-    <p class="hint">Rayonnage ${esc(r.code)}${r.faces > 1 ? ' · côté ' + cote(face) : ''} · colonne ${lettreCol(col)} · niveau ${numNiv(r, niv)} (en partant du haut)<br>${TYPES_CASE[cfg.type]} · ${cont.length}/${cap} occupées</p>`;
+    <p class="hint">Rayonnage ${esc(r.code)}${r.faces > 1 ? ' · ' + esc(nomCote(r, face)) : ''} · colonne ${lettreCol(col)} · niveau ${numNiv(r, niv)} (en partant du haut)<br>${TYPES_CASE[cfg.type]} · ${cont.length}/${cap} occupées</p>`;
   if (deplacement) h += `<p><button class="primary" id="deposer" ${lib.length ? '' : 'disabled'}>Déposer ici</button> ${lib.length ? '' : '<span class="muted">case pleine</span>'}</p>`;
   h += Object.entries(grp).map(([id, ps]) => { const v = vinById(id);
     return `<div style="margin:8px 0">${dot(v.couleur)}${lienVin(v)} ×${ps.length} ${tagPhase(phase(v))}
@@ -2321,7 +2330,11 @@ function construire3D() {
     if (mCell) { mCell.receiveShadow = false; mCell.userData.cells = cells; }
     const box = new T.Box3();
     for (const x of [-g.L / 2 - .05, g.L / 2 + .05]) for (const y of [0, g.H + .3]) for (const z of [-g.D / 2 - .05, g.D / 2 + .05]) box.expandByPoint(new T.Vector3(x, y, z).applyMatrix4(M));
-    const lab = etiquette3D(r.code, .16, false); lab.position.copy(new T.Vector3(0, g.H + .2, 0).applyMatrix4(M)); rg.add(lab);
+    // dos à dos avec un code par côté : une étiquette au-dessus de chaque côté
+    const lab = new T.Group(); rg.add(lab);   // groupe : on masque d'un coup les étiquettes du rayonnage ouvert
+    for (const [t, z] of r.faces > 1 && r.codeB ? [[r.code, g.D / 2], [r.codeB, -g.D / 2]] : [[r.code, 0]]) {
+      const e = etiquette3D(t, .16, false); e.position.copy(new T.Vector3(0, g.H + .2, z).applyMatrix4(M)); lab.add(e);
+    }
     G3.rays.push({ r, grp: rg, cellMesh: mCell, box, lab });
     G3.bouteilles.push(...bt); G3.cellules.push(...cells);
   }
@@ -2550,8 +2563,8 @@ function r3d(occ, rech) {
   const sig = signature3D(); if (sig !== G3.sig) { G3.sig = sig; construire3D(); }
   surligner3D(rech);
   const r = rayOuvert && rayById(rayOuvert);
-  $('#v3titre').textContent = r ? `Rayonnage ${r.code}${r.faces > 1 ? ' · côté ' + cote(faceSel) : ''} · ${STYLES[r.style]?.nom || ''}` : etat.salles.find(s => s.id === salleSel).nom;
-  $('#v3faces').innerHTML = r && r.faces > 1 ? ['A', 'B'].map(f => `<button class="small ${f === faceSel ? 'on' : ''}" data-v3face="${f}">Côté ${cote(f)}</button>`).join(' ') : '';
+  $('#v3titre').textContent = r ? `Rayonnage ${r.code}${r.faces > 1 ? ' · ' + nomCote(r, faceSel) : ''} · ${STYLES[r.style]?.nom || ''}` : etat.salles.find(s => s.id === salleSel).nom;
+  $('#v3faces').innerHTML = r && r.faces > 1 ? ['A', 'B'].map(f => `<button class="small ${f === faceSel ? 'on' : ''}" data-v3face="${f}">${esc(nomCote(r, f))}</button>`).join(' ') : '';
   $('#v3anim').value = etat.reglages.anim;
   const cle = r ? r.id + faceSel : '';
   if (cle !== G3.vise) { const premier = G3.vise == null; G3.vise = cle; if (r) viserRayon(r, faceSel, premier); else vueEnsemble(premier); }
@@ -2608,7 +2621,7 @@ $('#frmRay').addEventListener('change', e => { if (e.target.name === 'modele') m
 $('#dlgRay').addEventListener('close', () => {
   if ($('#dlgRay').returnValue !== 'ok') return;
   const f = $('#frmRay'), s = etat.salles.find(x => x.id === salleSel), k = f.modele.value, code = f.code.value.trim().toUpperCase() || prochainCode();
-  if (etat.rayonnages.some(r => r.code === code)) return alert(`Le code ${code} est déjà utilisé.`);
+  if (etat.rayonnages.some(r => r.code === code || r.codeB === code)) return alert(`Le code ${code} est déjà utilisé.`);
   const d = { salle: s.id, code, style: k, faces: +f.faces.value, colonnes: Math.max(1, parseInt(f.colonnes.value) || 1), niveaux: Math.max(1, parseInt(f.niveaux.value) || 1),
     largeur: Math.max(.2, num(f.largeur.value) || 1), hauteur: Math.max(.2, num(f.hauteur.value) || 1), profondeur: Math.max(.1, num(f.profondeur.value) || .3), defaut: { ...STYLES[k].defaut } };
   [d.x, d.y] = placeLibre(s, d.largeur, d.profondeur);
@@ -2640,7 +2653,7 @@ async function etiquettes(rays) {
         <p>Niveaux : ${Array.from({ length: r.niveaux }, (_, n) => `<span class="etq-gros">${n + 1}</span>`).join('')}</p><div class="etqs">`;
       for (let col = 1; col <= r.colonnes; col++) for (let niv = r.niveaux; niv >= 1; niv--) {
         const code = codeCase(r, face, col, niv);
-        h += `<div class="etq">${qrSvg(qr, code)}<div><b>${esc(code)}</b><br>Rayonnage ${esc(r.code)}${r.faces > 1 ? ' · côté ' + cote(face) : ''}<br>Colonne ${lettreCol(col)} · Niveau ${numNiv(r, niv)}</div></div>`;
+        h += `<div class="etq">${qrSvg(qr, code)}<div><b>${esc(code)}</b><br>Rayonnage ${esc(r.code)}${r.faces > 1 ? ' · ' + esc(nomCote(r, face)) : ''}<br>Colonne ${lettreCol(col)} · Niveau ${numNiv(r, niv)}</div></div>`;
       }
       h += '</div>';
     }
@@ -2709,7 +2722,7 @@ function rInv() {
   const cur = $('#invRay').value, rid = rs.some(r => r.id === cur) ? cur : rs[0].id, r = rayById(rid);
   $('#invRay').innerHTML = rs.map(x => `<option value="${x.id}" ${x.id === rid ? 'selected' : ''}>Rayonnage ${esc(x.code)}</option>`).join('');
   const fcur = $('#invFace').value, face = facesDe(r).includes(fcur) ? fcur : 'A';
-  $('#invFace').innerHTML = facesDe(r).map(f => `<option value="${f}" ${f === face ? 'selected' : ''}>Côté ${cote(f)}</option>`).join('');
+  $('#invFace').innerHTML = facesDe(r).map(f => `<option value="${f}" ${f === face ? 'selected' : ''}>${esc(nomCote(r, f))}</option>`).join('');
   const occ = occIndex(), faites = etat.inventaire.faites;
   let total = 0, ok = 0; for (const x of etat.rayonnages) for (const c of casesDe(x)) { total++; if (faites[ck(x.id, c.face, c.col, c.niv)]) ok++; }
   $('#invProg').textContent = `${ok}/${total} cases vérifiées${etat.inventaire.debut ? ' depuis le ' + fmtDate(etat.inventaire.debut) : ''}`;
@@ -2908,7 +2921,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 17:11";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:14";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
