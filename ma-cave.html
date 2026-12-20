@@ -2485,6 +2485,7 @@ function profilB(f) {   // demi-profil (rayon, hauteur) d'une 75 cl de 30 cm, fo
 const PAPIERS = ['#efe6d2', '#f6f1e6', '#e8dcc0', '#f2ece0', '#d9c9a3', '#2b2a2e'];   // crème, blanc, ivoire, kraft, et une étiquette noire de temps en temps
 const papierVin = v => { let h = 0; for (const c of String(v.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return lin(PAPIERS[h % PAPIERS.length]); };   // même papier pour toutes les bouteilles d'un vin
 const lin = c => new THREE.Color(c).convertSRGBToLinear();
+const SOL_AO = new Set(['bois', 'pierre', 'etagere']);   // modèles où la bouteille repose sur une tablette
 const USE = new Set(['bois', 'boisV', 'pierre', 'caisse']);   // matériaux qui reçoivent une nuance d'usure par pièce
 function usure(cle, i) {   // nuance stable (même résultat à chaque construction) : clarté 0,82 à 1,04, un peu plus chaud ou plus gris
   let h = 2166136261; for (const c of cle + ':' + i) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
@@ -2637,7 +2638,8 @@ function init3D() {
   const pm = new T.PMREMGenerator(ren); scene.environment = pm.fromScene(sceneStudio(), .04).texture; pm.dispose();
   // ambiance de cave : peu de lumière d'ensemble, ce sont les ampoules qui font des flaques chaudes
   scene.add(new T.HemisphereLight(0xffe6c8, 0x120c09, .12));
-  const sun = new T.DirectionalLight(0xffe2c4, .85); sun.castShadow = true; const tOmbre = matchMedia('(pointer: coarse)').matches ? 2048 : 4096; sun.shadow.mapSize.set(tOmbre, tOmbre);   // téléphone : 16 Mo au lieu de 64 sun.shadow.bias = -.00025; sun.shadow.normalBias = .012; sun.shadow.radius = 3;
+  const sun = new T.DirectionalLight(0xffe2c4, .85); sun.castShadow = true; const tOmbre = matchMedia('(pointer: coarse)').matches ? 2048 : 4096; sun.shadow.mapSize.set(tOmbre, tOmbre);   // téléphone : 16 Mo au lieu de 64
+  sun.shadow.bias = -.00025; sun.shadow.normalBias = .012; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
   // bouteilles : par forme, une géométrie légère pour les rayonnages (des centaines d'exemplaires) et une fine pour la bouteille sortie, vue de près
   const bout = {};
@@ -2690,12 +2692,13 @@ function init3D() {
   });
   const ombreM = (t, o) => { t.wrapS = t.wrapT = T.ClampToEdgeWrapping; return new T.MeshBasicMaterial({ map: t, color: 0, transparent: true, opacity: o, depthWrite: false }); };
   G3.geo.plan = new T.PlaneGeometry(1, 1);
-  // boîte unité dont l'opacité monte de 0 (ouverture, z = +0,5) à 0,78 (fond, z = -0,5) : vue de l'intérieur, elle fonce les parois vers le fond de la case
+  // boîte unité dont l'opacité monte de 0 (ouverture, z = +0,5) à 0,8 dès les deux tiers de la profondeur : vue de l'intérieur, elle fonce les parois vers le fond de la case
   G3.geo.fondCase = new T.BoxGeometry(1, 1, 1);
   { const pz = G3.geo.fondCase.attributes.position, a = new Float32Array(pz.count * 4);
-    for (let i = 0; i < pz.count; i++) a[i * 4 + 3] = Math.min(.78, Math.max(0, (.5 - pz.getZ(i)) * .9));
+    for (let i = 0; i < pz.count; i++) a[i * 4 + 3] = Math.min(.8, Math.max(0, (.5 - pz.getZ(i)) * 1.4));
     G3.geo.fondCase.setAttribute('color', new T.BufferAttribute(a, 4)); }
   G3.mat.ombreRay = ombreM(degrade(true), .6); G3.mat.ombreMur = ombreM(degrade(false), .5);
+  G3.mat.ombreBout = ombreM(degrade(true), .7); G3.mat.ombreBout.polygonOffset = true; G3.mat.ombreBout.polygonOffsetFactor = -2;   // contact sous les bouteilles
   // halo des ampoules : un dégradé additif, la lumière qui « bave » autour du filament (comme sur une photo)
   const tHalo = texCanvas(128, 128, (g, w) => { const d = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
     d.addColorStop(0, 'rgba(255,214,160,1)'); d.addColorStop(.18, 'rgba(255,190,120,.55)'); d.addColorStop(.5, 'rgba(255,170,90,.14)'); d.addColorStop(1, 'rgba(255,160,80,0)'); g.fillStyle = d; g.fillRect(0, 0, w, w); });
@@ -2944,6 +2947,12 @@ function construire3D() {
     const piv = new T.Group(); piv.rotation.y = a; grp.add(piv);
     const auSol = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auSol.rotation.x = -Math.PI / 2; auSol.position.set(0, .004, -dist / 2 + .35); auSol.scale.set(lon, .7, 1); piv.add(auSol);
     const auMur = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auMur.rotation.z = Math.PI; auMur.position.set(0, .4, -dist / 2 + .004); auMur.scale.set(lon, .8, 1); piv.add(auMur);
+    // angles : ombre douce dans chaque coin vertical et sous le plafond (la lumière y entre moins)
+    const auPlaf = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auPlaf.position.set(0, 2.6 - .3, -dist / 2 + .004); auPlaf.scale.set(lon, .6, 1); piv.add(auPlaf);
+    for (const c of [-1, 1]) {
+      const coin = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); coin.rotation.z = -c * Math.PI / 2;
+      coin.position.set(c * (lon / 2 - .2), 1.3, -dist / 2 + .005); coin.scale.set(2.6, .4, 1); piv.add(coin);
+    }
   }
   const nbA = Math.min(4, Math.max(1, Math.round(s.largeur * s.profondeur / 14))), long = s.largeur >= s.profondeur;
   for (let i = 0; i < nbA; i++) {
@@ -2965,7 +2974,7 @@ function construire3D() {
     im.castShadow = ombre; im.receiveShadow = true; rg.add(im); return im;
   };
   for (const r of etat.rayonnages.filter(x => x.salle === s.id)) {
-    const g = geoRay(r), M = matRay(r, s), qR = quatRay(r), rg = new T.Group(), bt = [], cells = [], fonds = [];
+    const g = geoRay(r), M = matRay(r, s), qR = quatRay(r), rg = new T.Group(), bt = [], cells = [], fonds = [], ao = [];
     grp.add(rg); L3 = { boites: {}, tiges: [], tubes: [], tores: [], traverses: [] };
     structure3D(r, g, M); (L3.objets || []).forEach(o => rg.add(o));
     const ombre = new T.Mesh(G3.geo.plan, G3.mat.ombreRay), mg = STYLES[g.st].libre ? .15 : .45; ombre.matrixAutoUpdate = false;   // ombre de contact sous le rayonnage
@@ -2988,6 +2997,9 @@ function construire3D() {
         const ref = { m: mm, me, v: o.v, p: o.p, sc: e.sc, fo, kr, kl, rf, dir: new T.Vector3(0, 0, n).applyQuaternion(qR), pos: new T.Vector3(), quat: new T.Quaternion() };
         mm.decompose(ref.pos, ref.quat, new T.Vector3());
         bt.push(ref); refs.push(ref);
+        // occlusion de contact : une ombre douce sous chaque bouteille posée à même la tablette (rangée du bas seulement)
+        const R = FORMES[fo].R * e.sc * kr, fond = fondCase(g, niv);
+        if (SOL_AO.has(g.st) && e.y - R - fond < Math.max(.012, R * .6)) ao.push({ m: mloc(M, e.x, fond + .0015, e.z, R * 3.2, .34 * e.sc * kl, 1, -Math.PI / 2) });
       }
       G3.parCase.set(k, refs);
     }
@@ -3006,6 +3018,7 @@ function construire3D() {
       const mE = inst(rg, G3.geo.bout[fo].etiqRangee, G3.mat.etiqRangee, l.map(b => ({ m: b.me, v: b.v })), b => papierVin(b.v), false);
       l.forEach((b, i) => { b.mV = mV; b.mC = mC; b.mE = mE; b.i = i; });
     }
+    const mAO = inst(rg, G3.geo.plan, G3.mat.ombreBout, ao, null, false); if (mAO) mAO.receiveShadow = false;
     const mFond = inst(rg, G3.geo.fondCase, G3.mat.fondCase, fonds, null, false); if (mFond) mFond.receiveShadow = false;
     const mCell = inst(rg, G3.geo.boite, G3.mat.cellule, cells, null, false);
     if (mCell) { mCell.receiveShadow = false; mCell.userData.cells = cells; }
@@ -3689,7 +3702,7 @@ var ETQ = (() => {
     + 'vin vins cuvee cuvees cru crus grand grande grands premier premiere classe classes mis bouteille bouteilles propriete proprietaire proprietaires '
     + 'recoltant recoltante negociant appellation controlee protegee origine produit product produce france french red white rouge blanc blanche rose brut '
     + 'sec doux reserve tradition traditionnelle methode vieilles vignes famille fils pere freres wine wines estate winery bodega bodegas tenuta cantina weingut '
-    + 'vinicola quinta herdade cooperative union saint sainte contient sulfites alcool alc vol millesime').split(' ');
+    + 'vinicola quinta herdade cooperative union saint sainte contient sulfites alcool alc vol millesime old vines vine vino tinto vina vinas viejas vendimia').split(' ');
   const VIDES = new Set([...MENTIONS, ...('de du des la le les l d et en sur sous a au aux earl scea gaec sca sarl sas ste soc societe civile exp sce gfa sc '
     + 'the of and di del della y dom').split(' ')]);
   const PREFIXES = new Set(['chateau', 'domaine', 'clos', 'mas', 'maison', 'cave', 'cellier', 'vignobles', 'cht']);
@@ -3792,7 +3805,14 @@ var ETQ = (() => {
     for (const m of VOC.keys()) { if (!t(m)) continue; for (const gi of VOC.get(m)) vus.add(gi); }
     for (const gi of vus) {
       const g = G[gi], r = g.t.map(t);
-      if (r.some(x => !x)) continue;
+      // nom de deux mots ou plus : un mot lu exactement (5 lettres au moins), l'autre mal lu juste à côté (« BERNARD BANDY », « LION BEYER ») ;
+      // lecture lointaine (q 0,6), proposée en liste seulement
+      if (r.some(x => !x) && g.t.length >= 2 && r.some((x, j) => x && x.q === 1 && g.t[j].length >= 5 && !motsApp.has(g.t[j]) && !CEPM.has(g.t[j])))
+        g.t.forEach((m, j) => { if (r[j] || m.length < 4) return; const lim = m.length >= 5 ? 2 : 1;
+          const o = L.o.find((w, i) => w.length >= 3 && !VIDES.has(w) && !motsApp.has(w) && !/\d/.test(w) && lev(m, w, lim) <= lim && w[0] === m[0]
+            && r.some(x => x && x.q === 1 && Math.abs(x.p - i) <= 2));
+          if (o) r[j] = { q: 0.6, p: L.pos.get(o), o, loin: true }; });
+      if (r.some(x => !x) || r.some(x => x.loin) && !corroboreG(g, appsLues, apps, true)) continue;   // lecture lointaine : l'appellation du domaine doit être lue aussi
       // rareté du nom : nombre de domaines dont le nom contient tous ces mots (« Gérard Bertrand » est rare, « Bertrand » seul ne l'est pas)
       const n = g.t.map(m => new Set(VOC.get(m))).reduce((a, b) => new Set([...a].filter(x => b.has(x)))).size;
       // un mot qui appartient à une appellation lue compte peu : « PUISSEGUIN » est l'appellation, pas le nom du « Roc de Puisseguin »
@@ -3840,10 +3860,14 @@ var ETQ = (() => {
     garde.sort((a, b) => (b.prefixe || b.corrobore) - (a.prefixe || a.corrobore) || b.corrobore - a.corrobore || b.score - a.score);
     // homonymes : un autre domaine dont un mot ne diffère que d'une ou deux lettres du mot lu, et dont une appellation est lue
     // (« MALECOT » lu sur un Château Malescot de Margaux n'est pas sûrement le Vignoble Malecot)
-    const rivaux = c => { const r = new Set(); c.g.t.forEach(m => { const o = t(m).o;
+    const rivaux = c => { const r = new Set(); c.g.t.forEach((m, j) => { const o = c.r[j].o;
       for (const v of new Set(clesDe(o).flatMap(x => VCLES.get(x) || []))) if (v !== m && lev(v, o, k(v)) <= k(v)) VOC.get(v).forEach(gi => G[gi].cle !== c.g.cle && r.add(G[gi])); });
       return [...r].filter(g => corroboreG(g, appsLues, apps)); };
-    return { L, lu, t, apps, motsApp, cands: garde, rivaux, millesime: millesime(L.o) };
+    // mots qui suivent « Château / Domaine / Clos » sur l'étiquette (pas « au château ») : le nom principal du vin
+    // (les trois mots qui suivent : « DOMAINE GEORGES ROUMIER » est le Domaine G. Roumier)
+    const nomsLus = L.o.map((o, i) => { if (!PREF_FORTS.has(o) || L.o[i - 1] === 'au') return null; const m = L.o.slice(i + 1).filter(w => !PETITS.has(w)).slice(0, 3); return m; })
+      .filter(m => m && m[0] && m[0].length >= 5 && !VIDES.has(m[0]) && !motsApp.has(m[0]) && !/\d/.test(m[0]) && !CEPM.has(m[0]));
+    return { L, lu, t, apps, motsApp, cands: garde, rivaux, nomsLus, millesime: millesime(L.o) };
   }
   function restreindre(g, lu1, appsLues, apps) {
     const ok = n => { const i = NOMAPP.get(nrm(n)); return i != null && appsLues.has(i) && nrm(n).length >= 5; };
@@ -3905,7 +3929,8 @@ var ETQ = (() => {
       const confirme = c => c.prefixe || c.corrobore || (c.g.t.length >= 2 && c.score >= 2 * S_SUR);
       const meme = (x, y) => x.g.t.every(m => y.g.t.some(n => lev(m, n, k(m)) <= k(m)));   // variante d'écriture du même domaine (« L'Egise Clinet »)
       const devant = !s || meme(s, b) || s.score < ECART * b.score || (b.corrobore && !s.corrobore && b.score >= s.score) || (!confirme(s) && s.score <= b.score);
-      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe) && !b.suite;   // nom coupé, ou nom qui continue : jamais rempli seul
+      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe || x.loin) && !b.suite
+        && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));   // nom coupé, nom qui continue, ou « CHÂTEAU X » avec un X qui n'est pas ce vin : jamais rempli seul
       const cs = cuvees(b.g, A), cv = cuveeSure(cs), f = ficheDe(b.g);
       if (domSur && cv) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
       if (domSur && !cs.length && f) return { ...res, etat: 'sur', choix: [f] };
@@ -4102,7 +4127,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 00:05";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 00:15";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
