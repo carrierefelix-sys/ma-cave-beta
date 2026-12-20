@@ -196,6 +196,10 @@ addEventListener('error', function (e) { var t = e.target;
   header nav { margin-right: auto; }
   .bandeau-cfg { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: .5px solid var(--or2); }
   .bandeau-cfg h2 { margin: 0; }
+  /* version des parents (Félix, 20/12/2026) : l'écran Données ne sert qu'au développement (bêta, fichier local) ; chez eux, seules restent les sources et licences */
+  .que-famille, body.version-famille .sauf-famille, body.version-famille #v-data .card:not(#sources) { display: none !important; }
+  body.version-famille .que-famille { display: block !important; }
+  label.btn { font-variant: normal; text-transform: none; letter-spacing: normal; font-size: inherit; display: inline-flex; align-items: center; }   /* « Importer JSON/CSV » : même style que les boutons */
   #btnReglages span { display: none; }   /* icône seule (infobulle « Construction de la cave ») : avec le libellé, l'en-tête passait sur deux lignes */
   @media (max-width: 640px) { header h1 { margin-right: auto; } }
   .resume-ray { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -362,7 +366,7 @@ addEventListener('error', function (e) { var t = e.target;
     <button data-a="plus" class="nav-plus">Plus</button>
   </nav>
   <button id="btnReglages" type="button" title="Réglages" aria-label="Réglages" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Réglages</span></button>
-  <div id="menuReglages" hidden><button data-r="implant">Construction de la cave</button><button data-r="data">Données et sauvegarde</button></div>
+  <div id="menuReglages" hidden><button data-r="implant">Construction de la cave</button><button data-r="data" class="sauf-famille">Données et sauvegarde</button><button data-r="data" class="que-famille">À propos et sources</button></div>
 </header>
 
 <main>
@@ -1539,6 +1543,8 @@ telephone.addEventListener('change', () => { if (vue === 'cave') rCave(); });
 $('#btnReglages').onclick = e => { e.stopPropagation(); $('#menuReglages').hidden = !$('#menuReglages').hidden; };
 $('#menuReglages').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { $('#menuReglages').hidden = true; aller(b.dataset.r); } };
 document.addEventListener('click', e => { if (!e.target.closest('#menuReglages')) $('#menuReglages').hidden = true; });
+// version des parents = configuration de synchro de la cave « famille » (posée par supports.py après ce script, d'où l'attente du chargement)
+addEventListener('DOMContentLoaded', () => document.body.classList.toggle('version-famille', !!window.CAVE_SYNCHRO && window.CAVE_SYNCHRO.cave === 'famille'));
 $('#finImplant').onclick = () => aller('cave');
 $('#salle').onchange = e => { salleSel = e.target.value; raySel = null; rayOuvert = null; compSel = null; rCave(); };
 $('#btnSalle').onclick = () => {
@@ -2902,7 +2908,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 17:09";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 17:11";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
