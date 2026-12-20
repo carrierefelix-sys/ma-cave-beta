@@ -831,7 +831,7 @@ const STYLES = {
   frigo:    { nom: 'Cave frigo', desc: 'Armoire à vin réfrigérée, à clayettes', col: 7, niv: 8, pasL: .085, pasH: .1, D: .5, defaut: { type: 'alveoles', cap: 1, prof: 1, nb: 1 } },
   // objets posés librement (Félix, 20/12/2026) : une pile de caisses (niveaux = caisses empilées) et un tonneau de décor, sans bouteilles
   caisse:   { nom: 'Caisse posée', desc: 'Caisse de 6 ou 12, empilable, au sol ou sous un rayonnage', col: 1, niv: 1, pasL: .27, pasH: .18, D: .34, libre: true, prefixe: 'C', defaut: { type: 'caisse', cap: 6, prof: 1, nb: 1 } },
-  tonneau:  { nom: 'Tonneau (décor)', desc: 'Petit tonneau sur son chantier, sans bouteilles', col: 1, niv: 1, pasL: .55, pasH: .5, D: .45, libre: true, deco: true, prefixe: 'T', defaut: { type: 'casier', cap: 1, prof: 1, nb: 1 } }
+  tonneau:  { nom: 'Tonneau (décor)', desc: 'Fût de chêne debout, sans bouteilles', col: 1, niv: 1, pasL: .6, pasH: .9, D: .6, libre: true, deco: true, prefixe: 'T', defaut: { type: 'casier', cap: 1, prof: 1, nb: 1 } }
 };
 const hauteurDefaut = r => { const st = STYLES[r.style] || STYLES.bois; return +(st.libre ? r.niveaux * st.pasH : Math.min(2.6, Math.max(.4, r.niveaux * st.pasH + .14))).toFixed(2); };
 
@@ -1764,7 +1764,7 @@ $('#btnReglages').onclick = e => { e.stopPropagation(); $('#menuReglages').hidde
 $('#menuReglages').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { $('#menuReglages').hidden = true; aller(b.dataset.r); } };
 document.addEventListener('click', e => { if (!e.target.closest('#menuReglages')) $('#menuReglages').hidden = true; });
 // version des parents = configuration de synchro de la cave « famille » (posée par supports.py après ce script, d'où l'attente du chargement)
-addEventListener('DOMContentLoaded', () => document.body.classList.toggle('version-famille', !!window.CAVE_SYNCHRO && window.CAVE_SYNCHRO.cave === 'famille'));
+addEventListener('DOMContentLoaded', () => document.body.classList.toggle('version-famille', !!window.CAVE_SYNCHRO && window.CAVE_SYNCHRO.edition !== 'beta'));
 $('#finImplant').onclick = () => aller('cave');
 $('#salle').onchange = e => { salleSel = e.target.value; raySel = null; rayOuvert = null; compSel = null; rCave(); };
 $('#btnSalle').onclick = () => {
@@ -2394,14 +2394,13 @@ function structure3D(r, g, M) {
     for (const x of [-L / 2 - e / 2, L / 2 + e / 2]) boite('caisson', M, x, base + Hu / 2, D / 2 + .03, e, Hu + .02, .03);
     boite('vitre', M, 0, base + Hu / 2, D / 2 + .03, L, Hu, .006);
   } else if (st === 'caisse') {   // pile de caisses : dessinées par caisses3D, rien d'autre
-  } else if (st === 'tonneau') {   // tonneau couché sur un chantier : douelles bombées, cercles de fer
-    const T = THREE, c = .07, R = Math.min(D / 2, (H - c) / 2), y0 = c + R * .92, bombe = k => .84 + .16 * (1 - k * k);   // rayon relatif le long du fût (k de -1 à 1)
+  } else if (st === 'tonneau') {   // fût debout, comme dans la cave réelle (photo du 20/12/2026) : douelles bombées, cercles de fer
+    const T = THREE, R = Math.min(L, D) / 2, bombe = k => .84 + .16 * (1 - k * k);   // rayon relatif sur la hauteur (k de -1 à 1)
     G3.geo.tonneau ||= new T.LatheGeometry(Array.from({ length: 17 }, (_, i) => { const k = i / 8 - 1; return new T.Vector2(bombe(k), k / 2); }), 32);
     const mesh = (geo, mat, m) => { const o = new T.Mesh(geo, mat); o.matrixAutoUpdate = false; o.matrix.copy(m); o.castShadow = o.receiveShadow = true; (L3.objets ||= []).push(o); };
-    mesh(G3.geo.tonneau, G3.mat.boisV, mloc(M, 0, y0, 0, R, L, R, 0, 0, Math.PI / 2));
-    for (const x of [-1, 1]) mesh(G3.geo.cyl, G3.mat.fonce, mloc(M, x * L / 2 * .999, y0, 0, R * .84, .01, R * .84, 0, 0, Math.PI / 2));   // fonds
-    for (const k of [-.86, -.55, .55, .86]) { const rr = R * bombe(k) + .004; mesh(G3.geo.tore, G3.mat.metal, mloc(M, k * L / 2, y0, 0, rr, rr, rr * .35, 0, Math.PI / 2)); }
-    for (const x of [-.3, .3]) boite('fonce', M, x * L, c / 2, 0, .06, c, D * .9);   // chantier
+    mesh(G3.geo.tonneau, G3.mat.boisV, mloc(M, 0, H / 2, 0, R, H, R));
+    mesh(G3.geo.cyl, G3.mat.fonce, mloc(M, 0, H - .012, 0, R * .8, .01, R * .8));   // fond du dessus, un peu en retrait
+    for (const k of [-.84, -.5, .5, .84]) { const rr = R * bombe(k) + .004; mesh(G3.geo.tore, G3.mat.metal, mloc(M, 0, H / 2 + k * H / 2, 0, rr, rr, rr * .45, Math.PI / 2)); }
   } else {   // étagère
     for (let i = 0; i <= r.colonnes; i++) for (const z of [D / 2 - .02, -D / 2 + .02]) boite('metal', M, -L / 2 + i * cw, H / 2, z, .035, H, .035);
     for (let j = 0; j <= r.niveaux; j++) boite('bois', M, 0, base + j * ch, 0, L + .04, .025, D);
@@ -2835,8 +2834,8 @@ function vignette(k) {
     s += R(36, 7, 48, 1.2, '#ffd9a0') + R(32, 4, 56, 66, 'rgba(255,255,255,.08)', 2) + R(36, 70, 48, 5, '#111'); }
   if (k === 'etagere') { for (let j = 0; j < 3; j++) { const y = 26 + j * 24; s += R(8, y, 104, 3, '#b47c45'); for (let i = 0; i < 4; i++) if ((i + j) % 3 !== 2) s += R(12 + i * 25, y - 16, 22, 16, '#d2a66b', 1) + R(18 + i * 25, y - 11, 10, 5, vin(i + j)); } s += R(8, 4, 3, 74, '#555') + R(109, 4, 3, 74, '#555'); }
   if (k === 'caisse') { s += R(0, 66, 120, 14, '#4a3a30'); for (let j = 0; j < 2; j++) { const y = 42 - j * 26; s += R(32, y, 56, 24, '#c9955c', 1) + R(32, y + 8, 56, 1, '#7a5532') + R(32, y + 16, 56, 1, '#7a5532') + R(50, y + 8, 20, 8, '#efe6d2'); } }
-  if (k === 'tonneau') { s += R(0, 66, 120, 14, '#4a3a30') + R(30, 60, 8, 10, '#5a3d28') + R(82, 60, 8, 10, '#5a3d28') + `<ellipse cx="60" cy="40" rx="40" ry="24" fill="#a8703f"/>`;
-    for (const x of [30, 43, 77, 90]) s += R(x - 2, 18 + Math.abs(60 - x) / 6, 4, 44 - Math.abs(60 - x) / 3, '#3a3a3e'); }
+  if (k === 'tonneau') { s += R(0, 70, 120, 10, '#4a3a30') + `<path d="M42 6 Q34 38 42 72 L78 72 Q86 38 78 6 Z" fill="#a8703f"/>`;
+    for (const y of [12, 26, 52, 66]) { const w = 37 + 8 * (1 - ((y - 39) / 33) ** 2); s += R(60 - w / 2, y - 2, w, 4, '#3a3a3e'); } }
   return `<svg viewBox="0 0 120 80">${s}</svg>`;
 }
 function placeLibre(s, w, h) {   // première place libre dans la pièce, avec une allée de 60 cm
@@ -3171,7 +3170,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:34";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:36";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
