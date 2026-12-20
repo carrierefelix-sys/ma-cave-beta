@@ -389,6 +389,8 @@ addEventListener('error', function (e) { var t = e.target;
     body.cave3d .feuille-ferme { display: block; position: sticky; top: 0; z-index: 1; align-self: flex-end; margin: 0 -10px -6px 0; border: 0; background: var(--bg); color: var(--muted); font-size: 18px; padding: 8px 14px; }
     body.cave3d.feuille-infos #rangerPanel, body.cave3d.feuille-ranger #caveRes, body.cave3d.feuille-ranger #cavePanel { display: none !important; }
     body.cave3d.feuille-infos #caveIcones, body.cave3d.feuille-ranger #caveIcones { display: none; }
+    /* clavier ouvert sur la recherche (Félix, 20/12/2026 : « la liste est cachée par le clavier ») : la feuille passe juste sous le champ, à la hauteur visible (calerClavier) */
+    body.cave3d.clavier.feuille-infos #caveCote { top: var(--fq-haut); bottom: auto !important; max-height: var(--fq-max) !important; border-radius: 14px; border-top-color: var(--or2); }
   }
   /* ===== thème « Le Chai, en verre » (piste B3, validée par Félix le 20/12/2026) : posé en dernier, il passe devant tout le reste =====
      Fond sombre de pierre, panneaux de verre dépoli, laiton et ivoire ; la couleur du vin en filet (--vc, posé par table() et rAccords()).
@@ -681,7 +683,7 @@ addEventListener('error', function (e) { var t = e.target;
       <button id="btnFrigo" class="cfg-only">+ Cave frigo</button>
       <button id="btnRay" class="cfg-only">+ Rayonnage</button>
       <button id="btnDecor" class="cfg-only">+ Décor</button>
-      <input id="caveQ" class="consult-only" placeholder="Trouver un vin ou une adresse (ex. R2-B-3)…" style="max-width:340px">
+      <input id="caveQ" class="consult-only" placeholder="Trouver un vin ou une adresse (ex. R2-B-3)…" name="q-cave" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" style="max-width:340px">
       <button id="btnEtiqTout" class="cfg-only">Étiquettes de la pièce</button>
       <span class="cfg-only hint" style="margin:0">Glissez les rayonnages sur le plan pour les placer, cliquez-en un pour le régler.</span>
       <span class="modes cfg-only" id="modesCave"><button data-mode="3d">Vue 3D</button><button data-mode="plan">Plan 2D</button></span>
@@ -1960,6 +1962,18 @@ $('#fermeFeuille').onclick = () => { feuilleCave = null; majCave3D(); };
 // la feuille prend la hauteur de son contenu ; la 3D se range juste au-dessus (--hf)
 new ResizeObserver(() => document.body.style.setProperty('--hf', $('#caveCote').offsetHeight + 'px')).observe($('#caveCote'));
 telephone.addEventListener('change', () => { if (vue === 'cave') rCave(); });
+// iOS ne réduit pas la page sous le clavier : seule visualViewport rétrécit. Clavier ouvert sur la recherche → la feuille se cale sous le champ.
+function calerClavier() {
+  const vv = window.visualViewport, q = $('#caveQ'); if (!vv) return;
+  const bas = vv.offsetTop + vv.height, on = telephone.matches && document.activeElement === q && innerHeight - bas > 80;
+  document.body.classList.toggle('clavier', on); if (!on) return;
+  const haut = q.getBoundingClientRect().bottom + 8;
+  document.body.style.setProperty('--fq-haut', haut + 'px');
+  document.body.style.setProperty('--fq-max', Math.max(120, bas - haut - 8) + 'px');
+}
+if (window.visualViewport) ['resize', 'scroll'].forEach(t => visualViewport.addEventListener(t, calerClavier));
+$('#caveQ').addEventListener('focus', () => setTimeout(calerClavier, 350));   // le clavier met un instant à monter
+$('#caveQ').addEventListener('blur', calerClavier);
 $('#btnReglages').onclick = e => { e.stopPropagation(); $('#menuReglages').hidden = !$('#menuReglages').hidden; };
 $('#menuReglages').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { $('#menuReglages').hidden = true; aller(b.dataset.r); } };
 document.addEventListener('click', e => { if (!e.target.closest('#menuReglages')) $('#menuReglages').hidden = true; });
@@ -3493,6 +3507,7 @@ var ETQ = (() => {
   const VIDES = new Set([...MENTIONS, ...('de du des la le les l d et en sur sous a au aux earl scea gaec sca sarl sas ste soc societe civile exp sce gfa sc '
     + 'the of and di del della y dom').split(' ')]);
   const PREFIXES = new Set(['chateau', 'domaine', 'clos', 'mas', 'maison', 'cave', 'cellier', 'vignobles', 'cht']);
+  const PREF_FORTS = new Set(['chateau', 'domaine', 'clos', 'cht']);
   const PETITS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'et', 'en', 'sur', 'aux', 'a', 'au']);
   const mots = s => nrm(s).split(' ').filter(m => m.length >= 3 && !VIDES.has(m) && !/^\d+$/.test(m));
   const k = m => m.length >= 8 ? 2 : 1;   // lettres de différence tolérées
@@ -3584,7 +3599,8 @@ var ETQ = (() => {
       if (r.some(x => !x)) continue;
       // rareté du nom : nombre de domaines dont le nom contient tous ces mots (« Gérard Bertrand » est rare, « Bertrand » seul ne l'est pas)
       const n = g.t.map(m => new Set(VOC.get(m))).reduce((a, b) => new Set([...a].filter(x => b.has(x)))).size;
-      const score = Math.round(r.reduce((s, x, j) => s + x.q * Math.min(g.t[j].length, 10), 0) * RARE(n) * 10) / 10;
+      // un mot qui appartient à une appellation lue compte peu : « PUISSEGUIN » est l'appellation, pas le nom du « Roc de Puisseguin »
+      const somme = poidsApp => Math.round(r.reduce((s, x, j) => s + x.q * Math.min(g.t[j].length, 10) * (motsApp.has(g.t[j]) ? poidsApp : 1), 0) * RARE(n) * 10) / 10;
       const p0 = Math.min(...r.map(x => x.p)), avant = L.o[p0 - 1], colle = PREFIXES.has([...PREFIXES].find(p => (L.o[p0] || '').startsWith(p) && L.o[p0].length > p.length + 3));
       const prefixe1 = PREFIXES.has(avant) || colle, prefixe = prefixe1 || PREFIXES.has(L.o[p0 - 2]) || PREFIXES.has(L.o[p0 - 3]);
       // second indice : une appellation du domaine (sa fiche ou ses cuvées) lue elle aussi
@@ -3592,25 +3608,30 @@ var ETQ = (() => {
       // nom lu exactement juste après « Château / Domaine… » (« CHÂTEAU DE PEZ », « CHÂTEAU D'YQUEM ») : indice fort, même pour un nom court ;
       // pas après « au château » (« mis en bouteille au château / Pauillac »)
       const exact = r.every(x => x.q === 1), colle1 = exact && g.t.some(m => L.o.some(o => [...PREFIXES].some(p => ['', 'du', 'de', 'des', 'la', 'le'].some(a => o === p + a + m))));
-      const adjacent = exact && (colle1 || g.t.some(m => L.o.some((o, i) => { if (o !== m) return false;
-        let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return PREFIXES.has(L.o[j]) && L.o[j - 1] !== 'au'; })));
+      const apres = P => g.t.some(m => L.o.some((o, i) => { if (o !== m) return false;
+        let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return P.has(L.o[j]) && L.o[j - 1] !== 'au'; }));
+      const adjacent = exact && (colle1 || apres(PREFIXES));
       // nom fait des seuls mots d'une appellation lue : « FAUGÈRES » n'est pas le Château Faugères, « CHÂTEAU … PAUILLAC » pas le Château Pauillac ;
-      // sauf s'il suit « Château » (« CHÂTEAU MARGAUX ») et que le domaine est connu par ses cuvées, une fiche Wikipédia ou un classement (pas Wikidata : « Charlemagne » y est un domaine)
-      if (g.t.every(m => motsApp.has(m)) && !(adjacent && (g.cuv.length || g.cat.some(i => (RANG_SRC[CAT_DOM[i].src] ?? 5) <= 1)))) continue;
+      // sauf s'il suit « Château / Domaine / Clos » (« CHÂTEAU MARGAUX » ; pas « Pierre CELLIER / Côtes du Rhône ») et que le domaine est connu par ses cuvées, une fiche Wikipédia ou un classement (pas Wikidata : « Charlemagne » y est un domaine)
+      if (g.t.every(m => motsApp.has(m)) && !(adjacent && apres(PREF_FORTS) && (g.cuv.length || g.cat.some(i => (RANG_SRC[CAT_DOM[i].src] ?? 5) <= 1)))) continue;
       // nom court lu exactement avec une appellation du domaine (« MABY » … « TAVEL ») : même indice qu'après « Domaine »
       const court = exact && corrobore && corroboreG(g, appsLues, apps, true) && g.t.length === 1 && !CEPM.has(g.t[0]) && g.t[0].length >= 4 && g.t[0].length <= 5;   // pas « HÉRITIERS » + « POMEROL », ni « PINOT » + « BOURGOGNE »
       // les domaines du groupe (« Château du Bousquet », « Domaine Bousquet », « Bousquet » HVE…) sont départagés par leur nom complet lu
       // et par leur appellation lue ; seuls les meilleurs restent (fiches et cuvées)
       const gr = restreindre(g, lu1, appsLues, apps);
       // mot lu exactement, et un domaine du groupe a son appellation lue (« BOUSQUET » … « CÔTES DE BOURG ») : proposé en liste, jamais rempli seul
-      const s0 = Math.round((score + (adjacent || court || gr.phrase ? 3 : 0)) * 10) / 10, sc = r.every(x => x.q >= 0.85) && gr.app && s0 < S_MIN ? S_MIN : s0;
+      const score = somme(adjacent ? 1 : 0.3), s0 = Math.round((score + (adjacent || court || gr.phrase ? 3 : 0)) * 10) / 10, sc = r.every(x => x.q >= 0.85) && gr.app && s0 < S_MIN ? S_MIN : s0;
       cands.push({ g: gr, score: sc, prefixe, corrobore, n, adjacent, r });
     }
     // un nom plus complet lu en entier passe devant le nom court qu'il contient (« Gérard Bertrand » devant « Bertrand »)
+    // sauf si le mot en plus est celui de l'appellation (« Haut Beyzac » n'est pas lu sur « Château Beyzac, Haut-Médoc »)
     // un mot lu exactement appartient au domaine qui porte ce mot : « TALBOT » n'est pas lu « Talabot » quand le Château Talbot est candidat
     const exacts = new Set(cands.filter(d => d.score >= S_MIN && d.r.every(x => x.q === 1) && (d.prefixe || d.corrobore)).flatMap(d => d.g.t));
-    const garde = cands.filter(c => c.score >= S_MIN && !cands.some(d => d !== c && d.score >= S_MIN && d.g.t.length > c.g.t.length && c.g.t.every(m => d.g.t.includes(m)))
-      && !c.r.some((x, j) => x.q < 1 && exacts.has(x.o)));
+    const garde = cands.filter(c => c.score >= S_MIN && !cands.some(d => d !== c && d.score >= S_MIN && d.g.t.length > c.g.t.length && c.g.t.every(m => d.g.t.includes(m)) && d.g.t.some(m => !c.g.t.includes(m) && !motsApp.has(m)))
+      && !c.r.some((x, j) => x.q < 1 && exacts.has(x.o))
+      // et un nom qui n'a en plus qu'un mot de l'appellation, sans être lu d'un seul tenant, s'efface devant le nom court (« Château Beyzac / Haut-Médoc »)
+      && !cands.some(d => d !== c && d.score >= S_MIN && c.g.t.length > d.g.t.length && d.g.t.every(m => c.g.t.includes(m))
+        && c.g.t.every(m => d.g.t.includes(m) || motsApp.has(m)) && !c.g.phrase));
     garde.sort((a, b) => (b.prefixe || b.corrobore) - (a.prefixe || a.corrobore) || b.corrobore - a.corrobore || b.score - a.score);
     // homonymes : un autre domaine dont un mot ne diffère que d'une ou deux lettres du mot lu, et dont une appellation est lue
     // (« MALECOT » lu sur un Château Malescot de Margaux n'est pas sûrement le Vignoble Malecot)
@@ -3826,7 +3847,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 22:47";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 22:56";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
