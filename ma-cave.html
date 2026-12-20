@@ -1249,7 +1249,7 @@ function majReleveUI() {
   const attente = !!R && t(R.demande) > t(R.prise), enCours = !!R && !attente && t(R.prise) > t(R.fait);
   const ligne = erreurReleve ? erreurReleve
     : !R ? 'Prix relevés automatiquement le 1er de chaque mois'
-    : attente ? 'Relevé demandé, il partira dans l’heure (résultat en quelques heures)'
+    : attente ? (R.attente && R.attente === R.demande && R.bilan ? R.bilan : 'Relevé demandé, il partira dans l’heure (résultat en quelques heures)')   // releveur : moins de 24 h depuis le précédent
     : enCours ? 'Relevé en cours…'
     : R.fait ? `Dernier relevé : ${jour(R.fait)}${R.bilan ? ' · ' + esc(R.bilan) : ''}` : 'Prix relevés automatiquement le 1er de chaque mois';
   el.innerHTML = (typeof window.demanderReleve === 'function' ? `<button class="small" id="btnReleve"${attente || enCours ? ' disabled' : ''}>Relever les prix maintenant</button>` : '')
@@ -3572,8 +3572,8 @@ var ETQ = (() => {
       const adjacent = exact && (colle1 || g.t.some(m => L.o.some((o, i) => { if (o !== m) return false;
         let j = i - 1; while (j >= 0 && i - j <= 3 && PETITS.has(L.o[j])) j--; return PREFIXES.has(L.o[j]) && L.o[j - 1] !== 'au'; })));
       // nom fait des seuls mots d'une appellation lue : « FAUGÈRES » n'est pas le Château Faugères, « CHÂTEAU … PAUILLAC » pas le Château Pauillac ;
-      // sauf s'il suit « Château » (« CHÂTEAU MARGAUX ») et que le domaine est connu par ses cuvées ou une fiche Wikipédia / classement / Wikidata
-      if (g.t.every(m => motsApp.has(m)) && !(adjacent && (g.cuv.length || g.cat.some(i => (RANG_SRC[CAT_DOM[i].src] ?? 5) <= 2)))) continue;
+      // sauf s'il suit « Château » (« CHÂTEAU MARGAUX ») et que le domaine est connu par ses cuvées, une fiche Wikipédia ou un classement (pas Wikidata : « Charlemagne » y est un domaine)
+      if (g.t.every(m => motsApp.has(m)) && !(adjacent && (g.cuv.length || g.cat.some(i => (RANG_SRC[CAT_DOM[i].src] ?? 5) <= 1)))) continue;
       cands.push({ g, score: Math.round((score + (adjacent ? 3 : 0)) * 10) / 10, prefixe, corrobore, n, adjacent, r });
     }
     // un nom plus complet lu en entier passe devant le nom court qu'il contient (« Gérard Bertrand » devant « Bertrand »)
