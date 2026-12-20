@@ -3097,11 +3097,22 @@ function vueEnsemble(instant) {
   const fr = s.type === 'frigo';   // cave frigo : vue de trois quarts face, porte bien visible
   viser(new THREE.Vector3(0, .5, 0), Math.max(s.largeur, s.profondeur) * 1.1 + 1.5, fr ? .3 : .55, fr ? 1.2 : .92, instant);
 }
+function zoneLibre3D() {   // part de la hauteur de la 3D laissée libre par les commandes posées dessus : { haut, bas } entre 0 et 1
+  const cv = G3.ren.domElement.getBoundingClientRect(); if (!deuxTemps() || !cv.height) return { haut: 0, bas: 1 };
+  const vis = e => e && e.getClientRects().length > 0;   // pas offsetParent : il vaut null pour les éléments en position fixe (onglets, icônes)
+  let haut = cv.top, bas = cv.bottom;
+  for (const e of [document.querySelector('.v3-barre'), $('#caveIcones')]) if (vis(e)) haut = Math.max(haut, e.getBoundingClientRect().bottom + 6);
+  const nav = $('#nav'); if (vis(nav)) bas = Math.min(bas, nav.getBoundingClientRect().top - 6);
+  return { haut: (haut - cv.top) / cv.height, bas: (bas - cv.top) / cv.height };
+}
 function viserRayon(r, face, instant) {
   const T = THREE, s = etat.salles.find(x => x.id === r.salle), g = geoRay(r), M = matRay(r, s), n = g.n(face);
-  const c = new T.Vector3(0, g.H / 2, g.fz(face)).applyMatrix4(M), dir = new T.Vector3(0, 0, n).applyQuaternion(quatRay(r));
-  const f = G3.cam.fov * Math.PI / 180, dist = Math.max(g.H * 1.18, (g.L + .3) * 1.1 / G3.cam.aspect) / (2 * Math.tan(f / 2)) + .15;
-  viser(c, dist, Math.atan2(dir.x, dir.z), 1.45, instant);
+  const dir = new T.Vector3(0, 0, n).applyQuaternion(quatRay(r));
+  // téléphone : le rayonnage et ses lettres de colonnes (au-dessus) tiennent dans la bande libre entre les commandes du haut et les onglets
+  const z = zoneLibre3D(), u = Math.max(.35, z.bas - z.haut), hTot = g.H + .16;
+  const f = G3.cam.fov * Math.PI / 180, V = Math.max(hTot * 1.06 / u, (g.L + .3) * 1.1 / G3.cam.aspect);   // hauteur de scène visible
+  const yc = hTot / 2 + ((z.haut + z.bas) / 2 - .5) * V;   // le centre de la bande libre tombe au milieu du rayonnage
+  viser(new T.Vector3(0, yc, g.fz(face)).applyMatrix4(M), V / (2 * Math.tan(f / 2)) + .15, Math.atan2(dir.x, dir.z), 1.45, instant);
 }
 const deuxTemps = () => matchMedia('(max-width: 640px)').matches && !document.body.classList.contains('implant');
 function viserColonne(r, face, col, dir, instant) {   // la colonne entière, de haut en bas, face à elle
@@ -4137,7 +4148,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 00:25";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 00:32";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
