@@ -421,6 +421,21 @@ addEventListener('error', function (e) { var t = e.target;
   /* fenêtres */
   dialog { background: #1d1412; color: var(--ink); border: 1px solid var(--verre-bord); border-top-color: var(--verre-haut); border-radius: 18px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
   dialog::backdrop { background: rgba(8,4,3,.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  /* toute fenêtre : un ✕ collé en haut (ajouté par showModal), qui reste visible quand on fait défiler */
+  .x-fermer { position: sticky; top: 8px; z-index: 5; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: 8px 8px -52px auto; padding: 0;
+    border-radius: 50%; font-size: 18px; background: rgba(29,20,18,.92); border: 1px solid var(--verre-bord); color: var(--or); }
+  .x-fermer:focus:not(:focus-visible) { outline: none; }
+  @media (max-width: 640px) {
+    /* iPhone (Félix, 20/12/2026 : « menus figés… pas de retour possible, pas de scrolling possible ») : fenêtre plein écran qui défile seule,
+       ✕ en haut et boutons Annuler/Enregistrer collés en bas, toujours à portée du doigt */
+    dialog[open] { position: fixed; inset: 0; width: 100% !important; max-width: none; height: auto; max-height: none; margin: 0; border: 0; border-radius: 0;
+      overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+      padding: env(safe-area-inset-top) 0 0; }
+    dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+    dialog form > .row:last-child { position: sticky; bottom: 0; z-index: 4; margin: 14px -20px -20px; padding: 10px 20px calc(10px + env(safe-area-inset-bottom));
+      background: #1d1412; border-top: 1px solid var(--line); }
+    dialog.fiche .f-tete .ferme { display: none; }
+  }
   /* fiche du vin : la bouteille posée sur une étagère de verre */
   dialog.fiche { background: #1a1110; }
   .f-tete { background: radial-gradient(ellipse 50% 60% at 50% 40%, rgba(255,175,90,.22), transparent 70%) !important; border: 0; outline: 0; margin: 0; padding: 30px 20px 18px; }
@@ -1494,6 +1509,23 @@ $('#dlgFiche').addEventListener('click', e => {
   if (act === 'dup') ouvrirForm(id, true);
   if (act === 'edit') { retourFiche = id; ouvrirForm(id); }
 });
+// toutes les fenêtres : un ✕ toujours visible, et le geste Retour (glissement depuis le bord, bouton Retour) ferme la fenêtre du dessus au lieu de rester bloqué
+(() => {
+  const ouvrir = HTMLDialogElement.prototype.showModal;
+  HTMLDialogElement.prototype.showModal = function () {
+    if (!this.querySelector(':scope > .x-fermer')) {
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'x-fermer'; x.textContent = '✕'; x.setAttribute('aria-label', 'Fermer');
+      x.onclick = () => this.close('cancel'); this.prepend(x);
+    }
+    ouvrir.call(this);
+    if (!history.state?.fenetre) history.pushState({ fenetre: 1 }, '');   // une seule entrée, réutilisée : jamais de boucle avec history.back()
+  };
+  addEventListener('popstate', () => {
+    const ouvertes = [...document.querySelectorAll('dialog[open]')]; if (!ouvertes.length) return;
+    ouvertes.at(-1).close('cancel');
+    if (ouvertes.length > 1) history.pushState({ fenetre: 1 }, '');
+  });
+})();
 $('#dlg').addEventListener('close', () => { if (retourFiche) { const id = retourFiche; retourFiche = null; if (vinById(id)) voirFiche(id); } });
 
 /* ---------- formulaire vin ---------- */
@@ -3254,7 +3286,7 @@ majBadge();
 rendre();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-20 18:49";
+window.CAVE_VERSION = "b\u00eata 2026-12-20 18:55";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -3289,13 +3321,29 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register('sw.js').then(reg => {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
   }).catch(e => console.warn('service worker :', e));
-  let fait = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {   // nouvelle version installée
-    if (!avait || fait) return; fait = true;
-    const essai = () => document.querySelector('dialog[open]') ? setTimeout(essai, 3000) : location.reload();   // jamais au milieu d'une saisie
-    essai();
+  // Nouvelle version installée : JAMAIS de rechargement pendant l'usage (Félix, 20/12/2026 : « la navigation saute très souvent »).
+  // Elle s'applique au prochain lancement, ou quand l'appli revient après plus de 10 min en arrière-plan.
+  let prete = false, cachee = 0;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avait) prete = true; });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { cachee = Date.now(); return; }
+    if (prete && cachee && Date.now() - cachee > 10 * 60e3 && !document.querySelector('dialog[open]')) location.reload();
   });
   navigator.storage?.persist?.();
+}
+
+/* reprise de l'écran : après un rechargement (mise à jour, ou iOS qui a fermé l'appli en arrière-plan), on revient sur l'onglet quitté */
+const ECRAN = 'maCave.ecran';
+if (typeof aller === 'function') {
+  const allerBase = aller;
+  aller = function (v) {   // remplace la fonction globale : les appels du script principal passent par ici
+    try { localStorage.setItem(ECRAN, JSON.stringify({ v, t: Date.now() })); } catch {}
+    return allerBase.apply(this, arguments);
+  };
+  try {
+    const e = JSON.parse(localStorage.getItem(ECRAN) || 'null');
+    if (e && typeof e.v === 'string' && Date.now() - e.t < 60 * 60e3 && e.v !== vue) allerBase(e.v);   // moins d'une heure : c'est une reprise
+  } catch (err) { console.warn('reprise de l\'écran', err); }
 }
 
 /* ---------- 2. synchronisation ---------- */
