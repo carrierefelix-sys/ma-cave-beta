@@ -3855,10 +3855,10 @@ var ETQ = (() => {
       const g = G[gi], r = g.t.map(t);
       // nom de deux mots ou plus : un mot lu exactement (5 lettres au moins), l'autre mal lu juste à côté (« BERNARD BANDY », « LION BEYER ») ;
       // lecture lointaine (q 0,6), proposée en liste seulement
-      if (r.some(x => !x) && g.t.length >= 2 && r.some((x, j) => x && x.q === 1 && g.t[j].length >= 5 && !motsApp.has(g.t[j]) && !CEPM.has(g.t[j])))
+      if (r.some(x => !x) && g.t.length >= 2 && r.some((x, j) => x && (x.q === 1 && g.t[j].length >= 5 || x.q >= 0.85 && g.t[j].length >= 6) && !motsApp.has(g.t[j]) && !CEPM.has(g.t[j])))
         g.t.forEach((m, j) => { if (r[j] || m.length < 4) return; const lim = m.length >= 5 ? 2 : 1;
           const o = L.o.find((w, i) => w.length >= 3 && !VIDES.has(w) && !motsApp.has(w) && !/\d/.test(w) && lev(m, w, lim) <= lim && w[0] === m[0]
-            && r.some(x => x && x.q === 1 && Math.abs(x.p - i) <= 2));
+            && r.some(x => x && x.q >= 0.85 && Math.abs(x.p - i) <= 2));
           if (o) r[j] = { q: 0.6, p: L.pos.get(o), o, loin: true }; });
       if (r.some(x => !x) || r.some(x => x.loin) && !corroboreG(g, appsLues, apps, true)) continue;   // lecture lointaine : l'appellation du domaine doit être lue aussi
       // rareté du nom : nombre de domaines dont le nom contient tous ces mots (« Gérard Bertrand » est rare, « Bertrand » seul ne l'est pas)
@@ -3988,8 +3988,12 @@ var ETQ = (() => {
       const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b)
         && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));   // nom coupé, nom qui continue, ou « CHÂTEAU X » avec un X qui n'est pas ce vin : jamais rempli seul
       const cs = cuvees(b.g, A), cv = cuveeSure(cs), f = ficheDe(b.g);
+      // cuvée lue sur l'étiquette (« IM BERG »), domaine confirmé par son appellation, sans rival : remplie même sous le seuil S_SUR
+      const garde = !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b) && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));
+      if (!domSur && cv && b.corrobore && b.score >= S_MIN && devant && !A.rivaux(b).length && garde) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
       if (domSur && cv) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
-      if (domSur && !cs.length && f) return { ...res, etat: 'sur', choix: [f] };
+      // domaine sûr, cuvée indécise : on remplit le domaine (sa fiche), la cuvée reste à préciser
+      if (domSur && f && (!cs.length || b.r.every(x => x.q === 1))) return { ...res, etat: 'sur', choix: [f] };   // nom lu exactement (« SERRIERE » n'est pas la Verrière)
       if (domSur) return { ...res, etat: 'choix', choix: [...(f ? [f] : []), ...cs.slice(0, 5).map(c => ({ t: 'cuv', i: c.i }))] };
       const mq0 = b.score < S_SUR ? cuveesParMarque(A).slice(0, 3).map(i => ({ t: 'cuv', i })) : [];   // domaines faibles : une marque de cuvée lue passe devant
       res.etat = 'choix'; res.choix = [...mq0, ...fam, ...A.cands.filter(c => confirme(c) && (c.corrobore || c.score >= S_SUR)).slice(0, 3).map(c => c.g), ...(confirme(b) && b.score >= S_SUR ? A.rivaux(b).slice(0, 2) : [])]
@@ -4186,7 +4190,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 01:10";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 01:18";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
