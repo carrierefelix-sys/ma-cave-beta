@@ -2493,6 +2493,9 @@ function profilCapsule(r, lc) {   // capsule de surbouchage : bourrelet roulé e
 const PAPIERS = ['#efe6d2', '#f6f1e6', '#e8dcc0', '#f2ece0', '#d9c9a3', '#2b2a2e'];   // crème, blanc, ivoire, kraft, et une étiquette noire de temps en temps
 const papierVin = v => { let h = 0; for (const c of String(v.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return lin(PAPIERS[h % PAPIERS.length]); };   // même papier pour toutes les bouteilles d'un vin
 const lin = c => new THREE.Color(c).convertSRGBToLinear();
+// capsules : dans une vraie cave chaque domaine a la sienne (photo-cave-reelle.jpg) ; nuance stable par vin, dans la famille de sa couleur pour qu'on la reconnaisse
+const CAPS_VIN = { rouge: ['#6a1230', '#4a0c1c', '#7d1a1a', '#2e1419', '#8a1c28', '#5a1a2a'], blanc: ['#e4d08a', '#c9b26a', '#ece3c4', '#b9a25a', '#d6c48e'] };
+const capsuleVin = v => { const p = CAPS_VIN[v.couleur]; if (!p) return lin(CAPSULE[v.couleur] || CAPSULE.autre); let h = 7; for (const c of String(v.id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return lin(p[(h >>> 3) % p.length]); };
 const SOL_AO = new Set(['bois', 'pierre', 'etagere']);   // modèles où la bouteille repose sur une tablette
 const USE = new Set(['bois', 'boisV', 'pierre', 'caisse']);   // matériaux qui reçoivent une nuance d'usure par pièce
 function usure(cle, i) {   // nuance stable (même résultat à chaque construction) : clarté 0,82 à 1,04, un peu plus chaud ou plus gris
@@ -2676,7 +2679,7 @@ function init3D() {
       vitre: new T.MeshPhysicalMaterial({ color: 0xdde4e6, transparent: true, opacity: .14, roughness: .03, metalness: 0, envMapIntensity: 1.6, depthWrite: false }),
       tube: matPhoto('tomettes', { rep: [.35, .35] }, { color: 0xffb08a, side: T.DoubleSide, envMapIntensity: .3 }),
       caisse: matPhoto('chene', { rot: Math.PI / 2 }, { color: 0xffe4c0, envMapIntensity: .5 }),
-      caisseVide: new T.MeshStandardMaterial({ color: 0xd8b48a, roughness: .9, transparent: true, opacity: .22, depthWrite: false }),
+      caisseVide: new T.MeshLambertMaterial({ color: 0xd8b48a, transparent: true, opacity: .12, depthWrite: false }),   // emplacement libre : sans reflet, sinon il passait pour une vitre
       etiq: new T.MeshStandardMaterial({ color: 0xffffff, roughness: .6 }),
       verre: new T.MeshPhysicalMaterial({ color: 0xffffff, roughness: .06, metalness: 0, clearcoat: 1, clearcoatRoughness: .04, ior: 1.5, specularIntensity: 1, envMapIntensity: 1.5 }),
       capsule: new T.MeshStandardMaterial({ color: 0xffffff, roughness: .3, metalness: .8, envMapIntensity: 1.1 }),
@@ -3049,7 +3052,7 @@ function construire3D() {
     for (const fo of Object.keys(FORMES)) {   // un lot d'instances par forme
       const l = bt.filter(b => b.fo === fo); if (!l.length) continue;
       const mV = inst(rg, G3.geo.bout[fo].verre, G3.mat.verre, l, b => poussiere(lin(VERRE[b.v.couleur] || VERRE.autre), b.v), true);
-      const mC = inst(rg, G3.geo.bout[fo].capsule, G3.mat.capsule, l, b => lin(CAPSULE[b.v.couleur] || CAPSULE.autre), false);
+      const mC = inst(rg, G3.geo.bout[fo].capsule, G3.mat.capsule, l, b => capsuleVin(b.v), false);
       const mE = inst(rg, G3.geo.bout[fo].etiqRangee, G3.mat.etiqRangee, l.map(b => ({ m: b.me, v: b.v })), b => papierVin(b.v), false);
       l.forEach((b, i) => { b.mV = mV; b.mC = mC; b.mE = mE; b.i = i; });
     }
@@ -3275,7 +3278,7 @@ function demarrerAnim3D(b) {
   const obj = new T.Group();
   const gb = G3.geo.bout[b.fo], corps = new T.Group(); corps.scale.set(b.kr, b.kl, b.kr);   // le format agrandit la bouteille ; obj ne porte que l'échelle de l'animation
   const verre = new T.Mesh(gb.verreFin, G3.mat.verre.clone()); verre.material.color.copy(poussiere(lin(VERRE[b.v.couleur] || VERRE.autre), b.v));
-  const caps = new T.Mesh(gb.capsuleFin, G3.mat.capsule.clone()); caps.material.color.copy(lin(CAPSULE[b.v.couleur] || CAPSULE.autre));
+  const caps = new T.Mesh(gb.capsuleFin, G3.mat.capsule.clone()); caps.material.color.copy(capsuleVin(b.v));
   // l'étiquette : la photo prise du vin, plaquée sur le verre (Félix, 20/12/2026), sinon une étiquette dessinée ; autour, le verre reste visible
   const etq = new T.Mesh(gb.etiquette, new T.MeshStandardMaterial({ map: texEtiquette(b.v, gb.f), alphaTest: .5, roughness: .62, envMapIntensity: .35 }));
   verre.castShadow = caps.castShadow = etq.castShadow = true;
@@ -4224,7 +4227,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 02:09";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 02:15";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
