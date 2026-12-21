@@ -3756,6 +3756,9 @@ var ETQ = (() => {
   const mots = s => nrm(s).split(' ').filter(m => m.length >= 3 && !VIDES.has(m) && !/^\d+$/.test(m));
   const k = m => m.length >= 8 ? 2 : 1;   // lettres de différence tolérées
 
+  let MOTSCONNUS = null;   // mots d'appellation et mentions : un mot lu qui en est proche (« apellation », « juienas ») n'est pas un nom
+  const explique = w => { MOTSCONNUS ??= [...new Set([...APP.flatMap(a => a.t), ...VIDES])].filter(v => v.length >= 4); const k = w.length >= 7 ? 2 : 1;
+    return MOTSCONNUS.some(v => Math.abs(v.length - w.length) <= k && lev(w, v, k) <= k); };
   function lev(a, b, kk) {   // distance d'édition bornée (renvoie kk + 1 au-delà)
     if (Math.abs(a.length - b.length) > kk) return kk + 1;
     let p = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -3917,8 +3920,23 @@ var ETQ = (() => {
       .filter(m => m && m[0] && m[0].length >= 5 && !VIDES.has(m[0]) && !motsApp.has(m[0]) && !/\d/.test(m[0]) && !CEPM.has(m[0]));
     // nom lu seulement dans « mis en bouteille par X » : l'embouteilleur, pas le vin
     const parEmb = i => { const d = Math.max(0, i - 5), k = L.o.slice(d, i).findIndex(v => v.startsWith('bouteil')); return k >= 0 && !L.o.slice(d + k, i).some(v => v === 'au' || PREF_FORTS.has(v)); };   // « mis en bouteille (par) X » (pas « au château X »)
+    // nom d'un seul mot, avec un autre nom inconnu juste après la même mention, même à la ligne (« CHÂTEAU / CADILLAC / LESGOURGUES ») ;
+    // ou nom fait des seuls mots de l'appellation lue (« Cave des Vignerons de Chablis » pour « Chablis ») : jamais rempli
+    const inexplique = (w, c) => w && w.length >= 5 && !/\d/.test(w) && !motsApp.has(w) && !CEPM.has(w) && !estPref(w) && !explique(w)
+      && !(c.g.cuv || []).some(i => nrm(VX.vins[i][0]).split(' ').includes(w));
+    const avant = p => { let j = p - 1; while (j >= 0 && PETITS.has(L.o[j])) j--; return j; };
+    const douteux = c => {
+      const p = c.r[0].p, a = avant(p), pref0 = nrm(c.g.nom).split(' ')[0];
+      // nom fait des seuls mots de l'appellation lue : seulement derrière sa propre mention (« Château Margaux », pas « Domaine » + « Cave … de Chablis »)
+      if (c.r.every(x => motsApp.has(x.o)) && !(a >= 0 && L.o[a] === pref0 && estPref(pref0))) return true;
+      if (c.g.t.length !== 1) return false;
+      if (c.r[0].q < 0.85) return true;   // nom d'un seul mot lu de loin (« LANDROR ») : liste seulement
+      // derrière une mention, un autre nom inconnu juste avant ou juste après (« CHÂTEAU / CADILLAC / LESGOURGUES ») : liste seulement
+      if (a >= 0 && estPref(L.o[a])) return inexplique(L.o[p + 1], c);
+      return a >= 0 && inexplique(L.o[a], c) && estPref(L.o[avant(a)]);
+    };
     const embouteilleur = c => c.r.every(x => L.o.includes(x.o) && L.o.every((w, i) => w !== x.o || parEmb(i)));
-    return { L, lu, t, apps, motsApp, cands: garde, rivaux, nomsLus, embouteilleur, millesime: millesime(L.o) };
+    return { L, lu, t, apps, motsApp, cands: garde, rivaux, nomsLus, embouteilleur, douteux, millesime: millesime(L.o) };
   }
   function restreindre(g, lu1, appsLues, apps) {
     const ok = n => { const i = NOMAPP.get(nrm(n)); return i != null && appsLues.has(i) && nrm(n).length >= 5; };
@@ -3985,11 +4003,11 @@ var ETQ = (() => {
       const confirme = c => c.prefixe || c.corrobore || (c.g.t.length >= 2 && c.score >= 2 * S_SUR);
       const meme = (x, y) => x.g.t.every(m => y.g.t.some(n => lev(m, n, k(m)) <= k(m)));   // variante d'écriture du même domaine (« L'Egise Clinet »)
       const devant = !s || meme(s, b) || s.score < ECART * b.score || (b.corrobore && !s.corrobore && b.score >= s.score) || (!confirme(s) && s.score <= b.score);
-      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b)
+      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b) && !A.douteux(b)
         && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));   // nom coupé, nom qui continue, ou « CHÂTEAU X » avec un X qui n'est pas ce vin : jamais rempli seul
       const cs = cuvees(b.g, A), cv = cuveeSure(cs), f = ficheDe(b.g);
       // cuvée lue sur l'étiquette (« IM BERG »), domaine confirmé par son appellation, sans rival : remplie même sous le seuil S_SUR
-      const garde = !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b) && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));
+      const garde = !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b) && !A.douteux(b) && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));
       if (!domSur && cv && b.corrobore && b.score >= S_MIN && devant && !A.rivaux(b).length && garde) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
       if (domSur && cv) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
       // domaine sûr, cuvée indécise : on remplit le domaine (sa fiche), la cuvée reste à préciser
@@ -4148,6 +4166,21 @@ if (document.getElementById('etqIn')) (() => {
     return { t: 'dom', d, lib: d.n, src: 'Domaine · ' + d.src, sous: [d.l, d.r, d.p !== 'France' ? d.p : ''].filter(Boolean).join(' · ') };
   }
   const liste = () => { $('#catRes').innerHTML = catListe.map((x, i) => `<button type="button" data-cat="${i}">${x.t === 'cuv' ? dot(x.coul) : ''}<span><b>${esc(x.lib)}</b>${x.sous ? `<br><span class="muted" style="font-size:12px">${esc(x.sous)}</span>` : ''}</span><span class="src">${x.src}</span></button>`).join(''); };
+  // domaine choisi sans cuvée : l'appellation lue sur l'étiquette (si le domaine la produit), puis la couleur qu'elle impose, sinon celle écrite (« blanc », « rosé »)
+  let luDernier = null;
+  function completer(f) {
+    const r = luDernier; if (!r || !catSel) return;
+    if (!f.appellation.value) { const n = ETQ.nrm, d = catSel, da = new Set((d.a || (d.c != null && typeof CAT_COM !== 'undefined' && CAT_COM[d.c] ? CAT_COM[d.c].map(i => CAT_APP[i].n) : [])).map(n)),
+        a = r.A.apps.map(x => CAT_APP[x.i]).find(x => !da.size || da.has(n(x.n)));
+      if (a) { appliquerApp(f, a.n); if (catSel.r) f.region.value = catSel.r; } }
+    const a = CAT_APP.find(x => x.n === f.appellation.value), o = r.A.L.o;
+    if (!(a && a.c.length === 1)) { let c = o.includes('blanc') || o.includes('blancs') ? 'blanc' : o.includes('rose') ? 'rose' : o.includes('rouge') ? 'rouge' : null;
+      // appellation sans couleur au catalogue (Chablis, Pauillac) : celle de ses cuvées dans la base, si 95 % au moins l'ont
+      if (!c && a && !a.c.length && typeof VX !== 'undefined') { const k = {}; let t = 0; for (const w of VX.vins) if (w[10] === a.n) { k[w[2]] = (k[w[2]] || 0) + 1; t++; }
+        const m = Object.keys(k).sort((x, y) => k[y] - k[x])[0]; if (t >= 10 && k[m] >= 0.95 * t && COULEURS[m]) c = m; }
+      if (c) f.couleur.value = c; }
+    cepAuto = f.cepages.value = cepagesDe(catSel, f.couleur.value); rChoix(); majGardeHint();
+  }
   const texteLu = t => `<details class="etq-lu"><summary>Texte lu sur l'étiquette</summary><pre>${esc(t || '(rien)')}</pre></details>`;
   $('#etqIn').addEventListener('change', async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -4169,12 +4202,12 @@ if (document.getElementById('etqIn')) (() => {
     if (typeof chargerDonnees === 'function') await chargerDonnees();   // catalogue.js et vins.js se chargent à l'ouverture du formulaire : la photo peut arriver avant
     const r = ETQ.chercher(texte);
     if (r.etat === 'sur') {
-      catListe = [element(r.choix[0])]; choisirCatalogue(0);
+      luDernier = r; catListe = [element(r.choix[0])]; choisirCatalogue(0); completer(frm);
       if (r.millesime) { frm.millesime.value = r.millesime; majGardeHint(); }
       return dire(`Vin reconnu : <b>${esc(catListe[0].lib)}</b>${r.millesime ? ', millésime ' + r.millesime : ''}. Vérifiez les champs avant d’enregistrer.` + texteLu(texte), 'trouve');
     }
     if (r.etat === 'choix') {
-      millAttente = r.millesime;
+      millAttente = r.millesime; luDernier = r;
       catListe = r.choix.map(element); liste();
       return dire((r.proches ? 'Aucune correspondance sûre. Vins de la base dont le nom est lu sur l’étiquette : choisissez le bon ci-dessous.'
         : 'Plusieurs vins possibles : choisissez le bon ci-dessous.') + ' Si aucun ne correspond, saisissez le vin à la main.' + texteLu(texte), 'choix');
@@ -4184,13 +4217,13 @@ if (document.getElementById('etqIn')) (() => {
   // un vin choisi dans la liste : on reprend le millésime lu (le gestionnaire du catalogue est passé avant)
   $('#catRes').addEventListener('click', e => { if (!e.target.closest('[data-cat]')) return;
     if (millAttente) { $('#frm').millesime.value = millAttente; majGardeHint(); }
-    millAttente = null; msg.hidden = true; });
-  $('#catQ').addEventListener('input', () => { millAttente = null; msg.hidden = true; });
-  $('#dlg').addEventListener('close', () => { millAttente = null; msg.hidden = true; });   // formulaire suivant : on repart de zéro
+    completer($('#frm')); millAttente = null; luDernier = null; msg.hidden = true; });
+  $('#catQ').addEventListener('input', () => { millAttente = null; luDernier = null; msg.hidden = true; });
+  $('#dlg').addEventListener('close', () => { millAttente = null; luDernier = null; msg.hidden = true; });   // formulaire suivant : on repart de zéro
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 01:18";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 01:38";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
