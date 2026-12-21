@@ -3040,7 +3040,7 @@ function construire3D() {
         bt.push(ref); refs.push(ref);
         // occlusion de contact : une ombre douce sous chaque bouteille posée à même la tablette (rangée du bas seulement)
         const R = FORMES[fo].R * e.sc * kr, fond = fondCase(g, niv);
-        if (SOL_AO.has(g.st) && e.y - R - fond < Math.max(.012, R * .6)) ao.push({ m: mloc(M, e.x, fond + .0015, e.z, R * 3.2, .34 * e.sc * kl, 1, -Math.PI / 2) });
+        if (SOL_AO.has(g.st) && e.y - R - fond < Math.max(.012, R * .6)) ao.push({ m: mloc(M, e.x, fond + .0015, e.z, Math.min(R * 3.2, g.cw - .03), .34 * e.sc * kl, 1, -Math.PI / 2) });   // pas plus large que la case : sinon elle sortait par le flanc du casier (rayures)
       }
       G3.parCase.set(k, refs);
     }
@@ -3820,6 +3820,9 @@ var ETQ = (() => {
     const pos = new Map(), paires = new Set(), ajoute = (m, i) => { if (!pos.has(m)) pos.set(m, i); };
     o.forEach((m, i) => { ajoute(m, i); for (const p of PREFIXES) if (m.length > p.length + 3 && m.startsWith(p)) { const r = m.slice(p.length); ajoute(r, i);
       for (const a of ['du', 'des', 'de', 'la', 'le']) if (r.length > a.length + 3 && r.startsWith(a)) ajoute(r.slice(a.length), i); } });
+    // deux mots collés, la majuscule marquant la coupure (« MoaroPalacios ») : on ajoute chaque partie, à la place du mot collé
+    String(texte).split(/\s+/).forEach(w => { const ps = w.split(/(?<=[a-zà-ÿ]{3})(?=[A-ZÀ-Ý][a-zà-ÿ]{3})/); if (ps.length < 2) return;
+      const i = o.indexOf(nrm(w).split(' ')[0]); if (i >= 0) ps.forEach(x => nrm(x).split(' ').forEach(m => m.length >= 3 && ajoute(m, i))); });
     o.forEach((m, i) => { const pm = m + (o[i + 1] || ''); if (i + 1 < o.length && pm.length <= 16 && !pos.has(pm) && !PETITS.has(m) && !PETITS.has(o[i + 1])) {   // pas « MARTIN ET » -> « martinet »
        ajoute(pm, i); paires.add(pm); } });   // lues exactement seulement
     // lecture approchée : seulement pour les mots qui ne sont pas une mention courante mal lue (« BOUTEITLE » n'est pas « Bouteiller »)
@@ -4235,7 +4238,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 02:29";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 02:48";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
