@@ -2709,7 +2709,7 @@ function init3D() {
     for (let i = 0; i < pz.count; i++) a[i * 4 + 3] = Math.min(.8, Math.max(0, (.5 - pz.getZ(i)) * 1.4));
     G3.geo.fondCase.setAttribute('color', new T.BufferAttribute(a, 4)); }
   G3.mat.ombreRay = ombreM(degrade(true), .6); G3.mat.ombreMur = ombreM(degrade(false), .5);
-  G3.mat.ombreBout = ombreM(degrade(true), .7); G3.mat.ombreBout.polygonOffset = true; G3.mat.ombreBout.polygonOffsetFactor = -2;   // contact sous les bouteilles
+  G3.mat.ombreBout = ombreM(degrade(true), .7); G3.mat.ombreBout.polygonOffset = true; G3.mat.ombreBout.polygonOffsetUnits = -4;   // contact sous les bouteilles ; décalage fixe seulement : proportionnel à la pente, vu de profil il passait devant le flanc du casier (rayures)
   // halo des ampoules : un dégradé additif, la lumière qui « bave » autour du filament (comme sur une photo)
   const tHalo = texCanvas(128, 128, (g, w) => { const d = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
     d.addColorStop(0, 'rgba(255,214,160,1)'); d.addColorStop(.18, 'rgba(255,190,120,.55)'); d.addColorStop(.5, 'rgba(255,170,90,.14)'); d.addColorStop(1, 'rgba(255,160,80,0)'); g.fillStyle = d; g.fillRect(0, 0, w, w); });
@@ -4238,7 +4238,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 02:48";
+window.CAVE_VERSION = "b\u00eata 2026-12-21 02:52";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
