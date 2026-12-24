@@ -4161,7 +4161,9 @@ var ETQ = (() => {
       for (const i of is) { const t = nrm(VX.vins[i][0]).split(' ').filter(x => !GENERIQUES.has(x) && !VIDES.has(x) && x.length >= 3 || /^\d{3,}$/.test(x));   // sans les mentions (« méthode traditionnelle »)
         const l = t.filter(A.lu), propres = l.filter(x => !A.motsApp.has(x) && !APPMOTS.has(x)).length;   // au moins deux mots lus hors appellation (« AIMERY » et « 1531 »)
         // ou un mot propre long (8 lettres ou plus) avec deux autres mots du nom lus (« PRIEURÉ SAINT-HIPPOLITE »)
-        if (propres >= 2 || l.length >= 3 && l.some(x => x.length >= 8 && !VIDES.has(x) && !A.motsApp.has(x))) r.set(i, l.length / t.length + l.length); } }
+        if (propres >= 2 || l.length >= 3 && l.some(x => x.length >= 8 && !VIDES.has(x) && !A.motsApp.has(x))) r.set(i, l.length / t.length + l.length);
+        // marque rare (10 cuvées au plus) de 8 lettres ou plus lue exactement, avec un autre mot du nom (« TERRE MÉTISSÉE », Vinovalie) : en liste, après les autres
+        else if (is.length <= 10 && m.length >= 8 && A.L.pos.has(m) && !A.motsApp.has(m) && l.length >= 2 && !r.has(i)) r.set(i, l.length / t.length); } }
     return [...r].sort((a, b) => b[1] - a[1]).map(([i]) => i);
   }
   return { chercher, analyser, nrm, indexer, cuveesParMarque, _G: () => G, _APP: () => APPMOTS };
@@ -4394,7 +4396,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-24 10:29";
+window.CAVE_VERSION = "b\u00eata 2026-12-24 10:35";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -4482,14 +4484,29 @@ const NOM_CAVE = /^[\w-]+(\/[\w-]+\/[\w-]+)*$/;   // « famille », ou un sous-c
 
 /* Une cave par compte : la fiche comptes/<uid> = { cave: 'famille' } dit quelle cave ouvrir (créée par Félix dans la console Firebase).
    Hors ligne : la fiche vient du cache, sinon du dernier nom retenu sur l'appareil. `repli` (CFG.cave, CFG.copieVers) ne sert qu'aux essais et à la transition. */
+let ficheAbsente = false;   // le serveur a répondu : ce compte n'a pas de fiche (inscription : creerFiche)
 async function caveDuCompte(u, base, retenir, repli) {
   const memo = 'maCave.caveDe.' + u.uid;
   try {
     const d = await F.getDoc(F.doc(base, (CFG.comptes || 'comptes') + '/' + u.uid)), c = d.exists() && d.data().cave;
     if (c && NOM_CAVE.test(c)) { if (retenir) localStorage.setItem(memo, c); return c; }
-    if (!d.metadata.fromCache) return repli || null;   // le serveur dit : pas de fiche
+    if (!d.metadata.fromCache) { ficheAbsente = !d.exists(); return repli || null; }   // le serveur dit : pas de fiche
   } catch (e) { console.warn('fiche du compte illisible', e.code || e); }   // hors ligne sans cache, ou règles sans fiche
   return (retenir && localStorage.getItem(memo)) || repli || null;
+}
+/* Inscription : un compte sans fiche reçoit la sienne, { cave: son uid }, donc une cave neuve et vide, jamais une cave existante
+   (les règles Firestore n'acceptent que cave == uid, à la création seulement). Adresse confirmée d'abord (contre les comptes jetables) ;
+   d'ici là l'appli marche seule sur l'appareil. CFG.inscrits : dossier des caves d'inscrits pour les essais (« essai/inscrits »). */
+const aConfirmer = () => utilisateur && utilisateur.email && !utilisateur.emailVerified && !RACINE;
+async function creerFiche(u) {
+  if (u.email) {
+    await u.reload().catch(() => {});
+    if (!u.emailVerified) { derniereErreur = 'Confirmez votre adresse : ouvrez le lien reçu par e-mail (pensez aux indésirables), puis touchez la pastille → « J\'ai confirmé mon adresse ».'; return null; }
+    await u.getIdToken(true);   // le jeton doit porter l'adresse confirmée, sinon les règles refusent
+  }
+  const cave = (CFG.inscrits ? CFG.inscrits + '/' : '') + u.uid;
+  try { await F.setDoc(F.doc(db, (CFG.comptes || 'comptes') + '/' + u.uid), { cave }); localStorage.setItem('maCave.caveDe.' + u.uid, cave); return cave; }
+  catch (e) { console.warn('fiche non créée', e); derniereErreur = 'Création de votre cave refusée (' + e.code + ').'; return null; }
 }
 const estObj = x => x && typeof x === 'object' && !Array.isArray(x);
 const canon = x => JSON.stringify(x, (k, v) => estObj(v) ? Object.keys(v).sort().reduce((o, c) => (o[c] = v[c], o), {}) : v);
@@ -4553,25 +4570,46 @@ function majPastille() {
 }
 addEventListener('online', majPastille); addEventListener('offline', majPastille);
 
-function fenetreConnexion(msg) {
+// creer : inscription (Félix, 24/12/2026 : « je veux qu'il s'inscrive de par lui même »), sans code : un compte = sa propre cave, vide (voir creerFiche)
+function fenetreConnexion(msg, creer) {
   dlg.innerHTML = `<form method="dialog" id="frmCompte">
-    <h2>Connexion à la cave partagée</h2>
-    <p class="hint">Une seule fois par appareil. Ensuite, la cave reste sur l'appareil et marche même sans réseau.</p>
+    <h2>${creer ? 'Créer mon compte' : 'Connexion à la cave partagée'}</h2>
+    <p class="hint">${creer ? 'Votre cave, vide au départ, gardée en ligne et partagée entre vos appareils. Un e-mail de confirmation vous sera envoyé.'
+      : 'Une seule fois par appareil. Ensuite, la cave reste sur l\'appareil et marche même sans réseau.'}</p>
     <label>Adresse e-mail<input name="email" type="email" autocomplete="username" required></label>
-    <label>Mot de passe<input name="mdp" type="password" autocomplete="current-password" required></label>
+    <label>Mot de passe${creer ? ' (6 caractères au moins)' : ''}<input name="mdp" type="password" autocomplete="${creer ? 'new-password' : 'current-password'}" ${creer ? 'minlength="6"' : ''} required></label>
     <p id="synErr">${esc(msg || '')}</p>
-    <div class="row" style="justify-content:flex-end"><button value="cancel" formnovalidate>Plus tard</button><button class="primary" value="ok">Se connecter</button></div>
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <span>${creer ? '<button type="button" id="synMode">J\'ai déjà un compte</button>'
+        : '<button type="button" id="synMode">Créer mon compte</button> <button type="button" id="synOubli">Mot de passe oublié</button>'}</span>
+      <span style="margin-left:auto"><button value="cancel" formnovalidate>Plus tard</button> <button class="primary" value="ok">${creer ? 'Créer' : 'Se connecter'}</button></span></div>
   </form>`;
+  const err = t => { $('#synErr').textContent = t; };
+  const raison = e => /network/.test(e.code) ? 'Pas de réseau : réessayez une fois connecté à Internet.'
+    : /invalid-credential|wrong-password|user-not-found/.test(e.code) ? 'Adresse ou mot de passe incorrect.'
+    : /invalid-email|missing-email/.test(e.code) ? 'Adresse e-mail incorrecte.'
+    : /email-already-in-use/.test(e.code) ? 'Cette adresse a déjà un compte : touchez « J\'ai déjà un compte ».'
+    : /weak-password/.test(e.code) ? 'Mot de passe trop court : 6 caractères au moins.'
+    : /operation-not-allowed|admin-restricted/.test(e.code) ? 'Les inscriptions sont fermées pour le moment.'
+    : /too-many-requests/.test(e.code) ? 'Trop d\'essais : patientez quelques minutes.' : 'Impossible (' + e.code + ').';
+  dlg.querySelector('#synMode').onclick = () => fenetreConnexion('', !creer);
+  const oubli = dlg.querySelector('#synOubli');
+  if (oubli) oubli.onclick = async () => {
+    const email = dlg.querySelector('[name=email]').value.trim();
+    if (!email) return err('Tapez d\'abord votre adresse e-mail, puis « Mot de passe oublié ».');
+    err('Envoi…');
+    try { F.useDeviceLanguage(auth); await F.sendPasswordResetEmail(auth, email); err('E-mail envoyé à ' + email + ' : ouvrez le lien qu\'il contient pour choisir un nouveau mot de passe (pensez aux indésirables).'); }
+    catch (e) { err(raison(e)); }
+  };
   dlg.querySelector('form').onsubmit = async ev => {
     if (ev.submitter?.value !== 'ok') return;
     ev.preventDefault();
-    const f = ev.target; $('#synErr').textContent = 'Connexion…';
-    try { await F.signInWithEmailAndPassword(auth, f.email.value.trim(), f.mdp.value); dlg.close(); }
-    catch (e) {
-      $('#synErr').textContent = /network/.test(e.code) ? 'Pas de réseau : réessayez une fois connecté à Internet.'
-        : /invalid-credential|wrong-password|user-not-found|invalid-email/.test(e.code) ? 'Adresse ou mot de passe incorrect.'
-        : /too-many-requests/.test(e.code) ? 'Trop d\'essais : patientez quelques minutes.' : 'Connexion impossible (' + e.code + ').';
-    }
+    const f = ev.target, email = f.email.value.trim(); err(creer ? 'Création du compte…' : 'Connexion…');
+    try {
+      if (!creer) await F.signInWithEmailAndPassword(auth, email, f.mdp.value);
+      else { const r = await F.createUserWithEmailAndPassword(auth, email, f.mdp.value); F.useDeviceLanguage(auth); await F.sendEmailVerification(r.user); }
+      dlg.close();
+    } catch (e) { err(raison(e)); }
   };
   if (!dlg.open) dlg.showModal();
 }
@@ -4580,6 +4618,7 @@ function fenetreCompte() {
     <h2>Cave partagée</h2>
     <p>Connecté : <b>${esc(utilisateur.email || 'compte d\'essai')}</b>${RACINE ? ' · cave « ' + esc(RACINE.slice(6)) + ' »' : ''}</p>
     <p>${esc(pastille.textContent)}${derniereErreur ? '<br><span style="color:#b00020">' + esc(derniereErreur) + '</span>' : ''}</p>
+    ${aConfirmer() ? `<p><button type="button" id="synConfirme" class="primary">J'ai confirmé mon adresse</button> <button type="button" id="synRenvoi">Renvoyer l'e-mail</button></p>` : ''}
     <p class="hint">Les modifications faites sans réseau sont gardées sur l'appareil et partent toutes seules au retour du réseau, appli ouverte.<br>Version de l'appli : ${esc(VERSION)}</p>
     ${CFG.copie && pret ? `<fieldset id="synCopie"><legend>Copier l'installation vers une autre cave</legend>
       <p class="hint">Pièces, rayonnages, réglages et textures de cette cave remplacent ceux de la cave du compte saisi. Jamais les vins, les mouvements,
@@ -4592,6 +4631,13 @@ function fenetreCompte() {
   dlg.querySelector('#synSortir').onclick = async () => {
     if (!confirm('Se déconnecter ? La cave ne sera plus partagée sur cet appareil jusqu\'à la prochaine connexion.')) return;
     await F.signOut(auth); location.reload();
+  };
+  const bconf = dlg.querySelector('#synConfirme'), brenv = dlg.querySelector('#synRenvoi');
+  if (bconf) bconf.onclick = () => location.reload();   // au lancement, creerFiche relit le compte auprès du serveur
+  if (brenv) brenv.onclick = async () => {
+    try { F.useDeviceLanguage(auth); await F.sendEmailVerification(utilisateur); brenv.textContent = 'E-mail renvoyé'; }
+    catch (e) { brenv.textContent = /too-many/.test(e.code) ? 'Patientez avant de renvoyer' : 'Échec (' + e.code + ')'; }
+    brenv.disabled = true;
   };
   const bc = dlg.querySelector('#synCopier');
   if (bc) bc.onclick = async () => {
@@ -4764,9 +4810,10 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
     premiere = false;
     if (ecouteurs.length || RACINE) return;
     document.body.appendChild(voile);
-    const cave = await caveDuCompte(u, db, true, CFG.cave);
-    if (!cave) {   // compte sans fiche : l'appli marche seule sur l'appareil, rien n'est envoyé
-      derniereErreur = 'Ce compte n\'a pas encore de cave partagée : demandez à la personne qui gère l\'appli.';
+    let cave = await caveDuCompte(u, db, true, CFG.cave);
+    if (!cave && ficheAbsente) cave = await creerFiche(u);
+    if (!cave) {   // compte sans fiche (adresse à confirmer, ou hors ligne) : l'appli marche seule sur l'appareil, rien n'est envoyé
+      derniereErreur ||= 'Ce compte n\'a pas encore de cave partagée : reconnectez-vous avec du réseau.';
       voile.remove(); majPastille(); return;
     }
     RACINE = 'caves/' + cave;
