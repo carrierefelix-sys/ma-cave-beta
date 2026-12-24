@@ -4416,7 +4416,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-24 11:21";
+window.CAVE_VERSION = "b\u00eata 2026-12-24 11:40";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -4462,6 +4462,38 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   navigator.storage?.persist?.();
 }
 
+/* notice d'installation (Félix, 24/12/2026 : « je vais pas faire tuto à distance ») : le lien ouvert dans un navigateur, et non depuis l'icône,
+   montre comment mettre l'appli sur l'écran d'accueil. Jamais dans l'appli installée, ni sous un navigateur piloté (tests). */
+let noticeOuverte = null;   // promesse résolue à la fermeture de la notice : la fenêtre de connexion attend
+const installee = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let invite = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; const b = document.getElementById('noticeInstaller'); if (b) b.hidden = false; });
+if (/^https?:$/.test(location.protocol) && !installee && !navigator.webdriver && !sessionStorage.getItem('maCave.notice')) {
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
+  const safariIOS = ios && !/CriOS|FxiOS|EdgiOS|GSA|FBAN|FBAV|Instagram|WhatsApp/.test(ua);
+  const etapes = ios ? `${safariIOS ? '' : '<li><b>Ouvrez ce lien dans Safari</b> : copiez-le, ou touchez ⋯ puis « Ouvrir dans Safari ».</li>'}
+      <li>Touchez le bouton <b>Partager</b> <span aria-hidden="true">(carré avec une flèche vers le haut)</span>, en bas de l'écran.
+        S'il n'apparaît pas, touchez d'abord <b>⋯</b>.</li>
+      <li>Faites défiler, touchez <b>« Sur l'écran d'accueil »</b>, puis <b>« Ajouter »</b>.</li>
+      <li>Fermez Safari et ouvrez <b>Ma Cave</b> depuis son icône sur l'écran d'accueil.</li>`
+    : android ? `<li>Dans Chrome, touchez le menu <b>⋮</b> en haut à droite.</li>
+      <li>Touchez <b>« Installer l'appli »</b> ou <b>« Ajouter à l'écran d'accueil »</b>, puis confirmez.</li>
+      <li>Ouvrez <b>Ma Cave</b> depuis son icône.</li>`
+    : `<li>Dans Chrome ou Edge, cliquez sur l'icône d'installation à droite de la barre d'adresse
+        (ou menu <b>⋯</b> → <b>Applications</b> → <b>Installer</b>).</li>
+      <li>Ouvrez ensuite <b>Ma Cave</b> depuis son icône, comme une autre application.</li>`;
+  const n = Object.assign(document.createElement('dialog'), { id: 'noticeInstall' });
+  n.innerHTML = `<form method="dialog"><h2>Installer Ma Cave</h2>
+    <p>Mettez l'appli sur l'écran d'accueil : elle marchera aussi sans réseau, dans la cave.</p>
+    <ol style="padding-left:1.2em;line-height:1.5">${etapes}</ol>
+    <p class="hint">Ensuite, ouvrez toujours l'appli par son icône, pas par ce lien.</p>
+    <div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button value="non">Continuer dans le navigateur</button>
+      <button type="button" class="primary" id="noticeInstaller" ${invite ? '' : 'hidden'}>Installer maintenant</button></div></form>`;
+  document.body.appendChild(n);
+  n.querySelector('#noticeInstaller').onclick = async () => { if (!invite) return; invite.prompt(); await invite.userChoice.catch(() => {}); invite = null; n.close(); };
+  noticeOuverte = new Promise(r => n.addEventListener('close', () => { sessionStorage.setItem('maCave.notice', '1'); r(); }, { once: true }));
+  n.showModal();
+}
+
 /* reprise de l'écran : après un rechargement (mise à jour, ou iOS qui a fermé l'appli en arrière-plan), on revient sur l'onglet quitté */
 const ECRAN = 'maCave.ecran';
 if (typeof aller === 'function') {
@@ -4504,7 +4536,7 @@ const NOM_CAVE = /^[\w-]+(\/[\w-]+\/[\w-]+)*$/;   // « famille », ou un sous-c
 
 /* Une cave par compte : la fiche comptes/<uid> = { cave: 'famille' } dit quelle cave ouvrir (créée par Félix dans la console Firebase).
    Hors ligne : la fiche vient du cache, sinon du dernier nom retenu sur l'appareil. `repli` (CFG.cave, CFG.copieVers) ne sert qu'aux essais et à la transition. */
-let ficheAbsente = false;   // le serveur a répondu : ce compte n'a pas de fiche (inscription : creerFiche)
+let ficheAbsente = false;   // le serveur a répondu : ce compte n'a pas de fiche (inscription : demander)
 async function caveDuCompte(u, base, retenir, repli) {
   const memo = 'maCave.caveDe.' + u.uid;
   try {
@@ -4514,19 +4546,74 @@ async function caveDuCompte(u, base, retenir, repli) {
   } catch (e) { console.warn('fiche du compte illisible', e.code || e); }   // hors ligne sans cache, ou règles sans fiche
   return (retenir && localStorage.getItem(memo)) || repli || null;
 }
-/* Inscription : un compte sans fiche reçoit la sienne, { cave: son uid }, donc une cave neuve et vide, jamais une cave existante
-   (les règles Firestore n'acceptent que cave == uid, à la création seulement). Adresse confirmée d'abord (contre les comptes jetables) ;
-   d'ici là l'appli marche seule sur l'appareil. CFG.inscrits : dossier des caves d'inscrits pour les essais (« essai/inscrits »). */
-const aConfirmer = () => utilisateur && utilisateur.email && !utilisateur.emailVerified && !RACINE;
-async function creerFiche(u) {
-  if (u.email) {
+/* Inscriptions (Félix, 24/12/2026) : un compte sans fiche a deux chemins.
+   - Invité par un membre d'une cave (« Partager ma cave » : invitations/<adresse> = { cave, par, parEmail, date }) : il rejoint cette cave
+     seul, sans Félix, après avoir confirmé son adresse (lien reçu par e-mail ; sinon un inconnu inscrit avec cette adresse y entrerait).
+   - Sinon : demandes/<uid> = { email, date } ; Félix valide dans la bêta (pastille 🔔), ce qui crée sa fiche { cave: son uid, email } :
+     une cave neuve et vide (règles : seul le compte de la cave « beta » le fait, et cave == uid).
+   D'ici là, l'appli marche seule sur l'appareil, et s'ouvre toute seule sur la cave dès la validation.
+   Essais : CFG.demandes, CFG.invitations, CFG.inscrits (« essai/inscrits »), CFG.admin (« beta » par défaut) ; un compte anonyme d'essai
+   prend l'adresse de localStorage['maCave.mailEssai'] et n'a pas de confirmation. */
+const DEMANDES = () => CFG.demandes || 'demandes', INVITATIONS = () => CFG.invitations || 'invitations', FICHES = () => CFG.comptes || 'comptes';
+const caveInscrit = uid => (CFG.inscrits ? CFG.inscrits + '/' : '') + uid;
+const estAdmin = () => RACINE === 'caves/' + (CFG.admin || 'beta');
+const mailDe = u => ((u.isAnonymous && CFG.anonyme ? localStorage.getItem('maCave.mailEssai') : u.email) || '').trim().toLowerCase();
+let attenteCompte = '';   // '' | 'demande' (Félix doit valider) | 'confirmer' (invité : adresse à confirmer)
+const ouvrirQuandFiche = u => ecouteurs.push(F.onSnapshot(F.doc(db, FICHES() + '/' + u.uid), s => { if (s.exists() && !s.metadata.fromCache) location.reload(); }, () => {}));
+async function sansFiche(u) {   // renvoie la cave rejointe par invitation, sinon null (demande déposée, ou adresse à confirmer)
+  const mail = mailDe(u), refInv = mail && F.doc(db, INVITATIONS() + '/' + mail);
+  let inv = null;
+  if (refInv) try { const d = await F.getDoc(refInv); if (d.exists()) inv = d.data(); } catch (e) { console.warn('invitation illisible', e.code); }
+  if (!inv) { await demander(u); return null; }
+  if (!u.isAnonymous) {
     await u.reload().catch(() => {});
-    if (!u.emailVerified) { derniereErreur = 'Confirmez votre adresse : ouvrez le lien reçu par e-mail (pensez aux indésirables), puis touchez la pastille → « J\'ai confirmé mon adresse ».'; return null; }
+    if (!u.emailVerified) {
+      if (!localStorage.getItem('maCave.confirmation.' + u.uid)) {   // un seul envoi automatique ; « Renvoyer l'e-mail » sinon
+        F.useDeviceLanguage(auth); await F.sendEmailVerification(u).then(() => localStorage.setItem('maCave.confirmation.' + u.uid, '1'), e => console.warn('confirmation', e.code));
+      }
+      attenteCompte = 'confirmer';
+      derniereErreur = (inv.parEmail || 'Un membre') + ' vous invite à partager sa cave. Confirmez votre adresse en ouvrant le lien reçu par e-mail (pensez aux indésirables), puis touchez la pastille → « J\'ai confirmé mon adresse ».';
+      return null;
+    }
     await u.getIdToken(true);   // le jeton doit porter l'adresse confirmée, sinon les règles refusent
   }
-  const cave = (CFG.inscrits ? CFG.inscrits + '/' : '') + u.uid;
-  try { await F.setDoc(F.doc(db, (CFG.comptes || 'comptes') + '/' + u.uid), { cave }); localStorage.setItem('maCave.caveDe.' + u.uid, cave); return cave; }
-  catch (e) { console.warn('fiche non créée', e); derniereErreur = 'Création de votre cave refusée (' + e.code + ').'; return null; }
+  try {
+    const b = F.writeBatch(db); b.set(F.doc(db, FICHES() + '/' + u.uid), { cave: inv.cave, email: mail }); b.delete(refInv); await b.commit();
+    localStorage.setItem('maCave.caveDe.' + u.uid, inv.cave); return inv.cave;
+  } catch (e) { console.warn('invitation refusée', e); derniereErreur = 'Impossible de rejoindre la cave (' + e.code + ').'; return null; }
+}
+async function demander(u) {
+  const ref = F.doc(db, DEMANDES() + '/' + u.uid);
+  try {
+    const d = await F.getDoc(ref);
+    if (d.exists() && d.data().refusee) { derniereErreur = 'Votre inscription n\'a pas été acceptée.'; return; }
+    if (!d.exists()) await F.setDoc(ref, { email: mailDe(u), date: new Date().toISOString() });
+    attenteCompte = 'demande';
+    derniereErreur = 'Inscription en attente de validation. Votre cave s\'ouvrira toute seule dès qu\'elle sera validée ; en attendant, l\'appli marche sur cet appareil.';
+    ouvrirQuandFiche(u);
+  } catch (e) { console.warn('demande non envoyée', e); derniereErreur = 'Demande d\'inscription refusée (' + e.code + ').'; }
+}
+async function inviter(adresse) {   // « Partager ma cave » : autorise cette adresse à rejoindre la cave ; c'est à l'invitant de lui envoyer le lien
+  const mail = adresse.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) return 'Adresse e-mail incorrecte.';
+  if (!navigator.onLine) return 'Pas de réseau : réessayez une fois connecté.';
+  try {
+    await F.setDoc(F.doc(db, INVITATIONS() + '/' + mail), { cave: RACINE.slice(6), par: utilisateur.uid, parEmail: utilisateur.email || '', date: new Date().toISOString() });
+    return `Invitation enregistrée. Envoyez le lien de l'appli à ${mail} : en créant son compte avec cette adresse, la personne arrivera dans votre cave.`;
+  } catch (e) { return /permission/.test(e.code) ? 'Cette adresse a déjà une invitation, ou un compte.' : /unavailable/.test(e.code) ? 'Pas de réseau : réessayez une fois connecté.' : 'Échec (' + e.code + ').'; }
+}
+let demandesEnAttente = [];   // pour l'administrateur (bêta) : [{ id, email, date }]
+function suivreDemandes() {
+  ecouteurs.push(F.onSnapshot(F.collection(db, DEMANDES()), s => {
+    demandesEnAttente = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(d => !d.refusee); majPastille();
+    if (dlg.open && dlg.querySelector('#synDemandes')) fenetreCompte();
+  }, e => console.warn('demandes illisibles', e.code)));
+}
+async function decider(id, valider) {   // valider : une cave neuve et vide, à son nom (un foyer à plusieurs passe par les invitations)
+  const b = F.writeBatch(db), dem = F.doc(db, DEMANDES() + '/' + id), d = demandesEnAttente.find(x => x.id === id);
+  if (valider) { b.set(F.doc(db, FICHES() + '/' + id), { cave: caveInscrit(id), email: d?.email || '' }); b.delete(dem); }
+  else b.update(dem, { refusee: true });
+  await b.commit();
 }
 const estObj = x => x && typeof x === 'object' && !Array.isArray(x);
 const canon = x => JSON.stringify(x, (k, v) => estObj(v) ? Object.keys(v).sort().reduce((o, c) => (o[c] = v[c], o), {}) : v);
@@ -4585,16 +4672,17 @@ const ecouteurs = [];
 function majPastille() {
   if (!utilisateur) { pastille.textContent = '👤 Se connecter'; return; }
   const enLigne = navigator.onLine && !etatSyn.cache;
-  pastille.textContent = derniereErreur ? '⚠️ Synchro' : etatSyn.attente ? (enLigne ? '⏳ Envoi…' : '📴 Hors ligne · gardé sur l\'appareil') : enLigne ? '☁️ À jour' : '📴 Hors ligne';
+  pastille.textContent = (attenteCompte === 'demande' ? '⏳ Inscription en attente' : attenteCompte === 'confirmer' ? '✉️ Adresse à confirmer' : derniereErreur ? '⚠️ Synchro' : etatSyn.attente ? (enLigne ? '⏳ Envoi…' : '📴 Hors ligne · gardé sur l\'appareil') : enLigne ? '☁️ À jour' : '📴 Hors ligne')
+    + (demandesEnAttente.length ? ' · 🔔 ' + demandesEnAttente.length : '');
   pastille.title = 'Version ' + VERSION;
 }
 addEventListener('online', majPastille); addEventListener('offline', majPastille);
 
-// creer : inscription (Félix, 24/12/2026 : « je veux qu'il s'inscrive de par lui même »), sans code : un compte = sa propre cave, vide (voir creerFiche)
+// creer : inscription (Félix, 24/12/2026 : « je veux qu'il s'inscrive de par lui même »), sans code, puis validation par Félix (voir demander)
 function fenetreConnexion(msg, creer) {
   dlg.innerHTML = `<form method="dialog" id="frmCompte">
     <h2>${creer ? 'Créer mon compte' : 'Connexion à la cave partagée'}</h2>
-    <p class="hint">${creer ? 'Votre cave, vide au départ, gardée en ligne et partagée entre vos appareils. Un e-mail de confirmation vous sera envoyé.'
+    <p class="hint">${creer ? 'Votre cave, vide au départ, gardée en ligne et partagée entre vos appareils. Elle s\'ouvre dès que votre inscription est validée.'
       : 'Une seule fois par appareil. Ensuite, la cave reste sur l\'appareil et marche même sans réseau.'}</p>
     <label>Adresse e-mail<input name="email" type="email" autocomplete="username" required></label>
     <label>Mot de passe${creer ? ' (6 caractères au moins)' : ''}<input name="mdp" type="password" autocomplete="${creer ? 'new-password' : 'current-password'}" ${creer ? 'minlength="6"' : ''} required></label>
@@ -4627,7 +4715,7 @@ function fenetreConnexion(msg, creer) {
     const f = ev.target, email = f.email.value.trim(); err(creer ? 'Création du compte…' : 'Connexion…');
     try {
       if (!creer) await F.signInWithEmailAndPassword(auth, email, f.mdp.value);
-      else { const r = await F.createUserWithEmailAndPassword(auth, email, f.mdp.value); F.useDeviceLanguage(auth); await F.sendEmailVerification(r.user); }
+      else await F.createUserWithEmailAndPassword(auth, email, f.mdp.value);   // la suite (demande d'inscription) : onAuthStateChanged → demander
       dlg.close();
     } catch (e) { err(raison(e)); }
   };
@@ -4636,9 +4724,19 @@ function fenetreConnexion(msg, creer) {
 function fenetreCompte() {
   dlg.innerHTML = `<form method="dialog">
     <h2>Cave partagée</h2>
-    <p>Connecté : <b>${esc(utilisateur.email || 'compte d\'essai')}</b>${RACINE ? ' · cave « ' + esc(RACINE.slice(6)) + ' »' : ''}</p>
+    <p>Connecté : <b>${esc(utilisateur.email || 'compte d\'essai')}</b>${RACINE && CFG.edition === 'beta' ? ' · cave « ' + esc(RACINE.slice(6)) + ' »' : ''}</p>
     <p>${esc(pastille.textContent)}${derniereErreur ? '<br><span style="color:#b00020">' + esc(derniereErreur) + '</span>' : ''}</p>
-    ${aConfirmer() ? `<p><button type="button" id="synConfirme" class="primary">J'ai confirmé mon adresse</button> <button type="button" id="synRenvoi">Renvoyer l'e-mail</button></p>` : ''}
+    ${estAdmin() ? `<fieldset id="synDemandes"><legend>Inscriptions à valider</legend>
+      ${demandesEnAttente.length ? demandesEnAttente.map(d => `<div style="margin:10px 0"><b>${esc(d.email || d.id)}</b> <span class="hint">${esc((d.date || '').slice(0, 10))}</span>
+        <p class="row" style="justify-content:flex-end;gap:6px"><button type="button" data-refuser="${esc(d.id)}">Refuser</button> <button type="button" class="primary" data-valider="${esc(d.id)}">Valider</button></p></div>`).join('')
+        : '<p class="hint">Aucune demande.</p>'}
+      <p class="hint">Valider ouvre à la personne une cave neuve et vide. Une personne invitée par un membre d'une cave n'apparaît pas ici : elle la rejoint seule.</p></fieldset>` : ''}
+    ${RACINE && pret && !estAdmin() ? `<fieldset id="synPartage"><legend>Partager ma cave</legend>
+      <p class="hint">Une personne de votre foyer peut avoir son propre compte sur cette même cave. Tapez son adresse e-mail, puis envoyez-lui le lien de l'appli :
+      en créant son compte avec cette adresse, elle arrive directement dans votre cave.</p>
+      <label>Adresse e-mail de la personne<input name="invite" type="email" autocomplete="off"></label>
+      <p id="synPartageMsg"></p><button type="button" id="synInviter">Inviter</button></fieldset>` : ''}
+    ${attenteCompte === 'confirmer' ? `<p><button type="button" id="synConfirme" class="primary">J'ai confirmé mon adresse</button> <button type="button" id="synRenvoi">Renvoyer l'e-mail</button></p>` : ''}
     <p class="hint">Les modifications faites sans réseau sont gardées sur l'appareil et partent toutes seules au retour du réseau, appli ouverte.<br>Version de l'appli : ${esc(VERSION)}</p>
     ${CFG.copie && pret ? `<fieldset id="synCopie"><legend>Copier l'installation vers une autre cave</legend>
       <p class="hint">Pièces, rayonnages, réglages et textures de cette cave remplacent ceux de la cave du compte saisi. Jamais les vins, les mouvements,
@@ -4652,8 +4750,19 @@ function fenetreCompte() {
     if (!confirm('Se déconnecter ? La cave ne sera plus partagée sur cet appareil jusqu\'à la prochaine connexion.')) return;
     await F.signOut(auth); location.reload();
   };
+  dlg.querySelectorAll('[data-valider],[data-refuser]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.valider || b.dataset.refuser, d = demandesEnAttente.find(x => x.id === id);
+    if (b.dataset.refuser && !confirm('Refuser l\'inscription de ' + (d?.email || id) + ' ?')) return;
+    b.disabled = true; b.textContent = '…';
+    try { await decider(id, !!b.dataset.valider); } catch (e) { b.textContent = 'Échec (' + e.code + ')'; }
+  });
+  const binv = dlg.querySelector('#synInviter');
+  if (binv) binv.onclick = async () => {
+    binv.disabled = true; dlg.querySelector('#synPartageMsg').textContent = '…';
+    dlg.querySelector('#synPartageMsg').textContent = await inviter(dlg.querySelector('[name=invite]').value); binv.disabled = false;
+  };
   const bconf = dlg.querySelector('#synConfirme'), brenv = dlg.querySelector('#synRenvoi');
-  if (bconf) bconf.onclick = () => location.reload();   // au lancement, creerFiche relit le compte auprès du serveur
+  if (bconf) bconf.onclick = () => location.reload();   // au lancement, sansFiche relit le compte auprès du serveur
   if (brenv) brenv.onclick = async () => {
     try { F.useDeviceLanguage(auth); await F.sendEmailVerification(utilisateur); brenv.textContent = 'E-mail renvoyé'; }
     catch (e) { brenv.textContent = /too-many/.test(e.code) ? 'Patientez avant de renvoyer' : 'Échec (' + e.code + ')'; }
@@ -4667,7 +4776,7 @@ function fenetreCompte() {
     catch (e) { msg.textContent = 'Échec : ' + (e.code || e.message); }
     bc.disabled = false;
   };
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();   // redessinée ouverte quand une demande arrive
 }
 
 /* Copie de l'installation (pièces, rayonnages, réglages, textures) vers une autre cave, connectée avec SON compte, dans une instance
@@ -4824,19 +4933,20 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
     utilisateur = u; majPastille();
     if (!u) {
       if (CFG.anonyme) { F.signInAnonymously(auth).catch(e => console.warn(e)); return; }   // essais uniquement
-      if (premiere) fenetreConnexion();
+      if (premiere) (noticeOuverte || Promise.resolve()).then(() => fenetreConnexion());   // après la notice d'installation, s'il y en a une
       premiere = false; return;
     }
     premiere = false;
     if (ecouteurs.length || RACINE) return;
     document.body.appendChild(voile);
     let cave = await caveDuCompte(u, db, true, CFG.cave);
-    if (!cave && ficheAbsente) cave = await creerFiche(u);
-    if (!cave) {   // compte sans fiche (adresse à confirmer, ou hors ligne) : l'appli marche seule sur l'appareil, rien n'est envoyé
+    if (!cave && ficheAbsente) cave = await sansFiche(u);
+    if (!cave) {   // compte sans fiche (inscription en attente, ou hors ligne) : l'appli marche seule sur l'appareil, rien n'est envoyé
       derniereErreur ||= 'Ce compte n\'a pas encore de cave partagée : reconnectez-vous avec du réseau.';
       voile.remove(); majPastille(); return;
     }
     RACINE = 'caves/' + cave;
+    if (estAdmin()) suivreDemandes();
     setTimeout(() => { if (!pret) voile.textContent = 'Chargement de la cave… (premier lancement : il faut du réseau)'; }, 8000);
     for (const nom of COLLS) {
       const cible = nom === 'meta' ? F.doc(db, RACINE + '/meta/etat') : F.collection(db, RACINE + '/' + nom);
