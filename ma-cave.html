@@ -4416,7 +4416,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-24 11:58";
+window.CAVE_VERSION = "b\u00eata 2026-12-24 12:37";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -4537,15 +4537,59 @@ const NOM_CAVE = /^[\w-]+(\/[\w-]+\/[\w-]+)*$/;   // « famille », ou un sous-c
 /* Une cave par compte : la fiche comptes/<uid> = { cave: 'famille' } dit quelle cave ouvrir (créée par Félix dans la console Firebase).
    Hors ligne : la fiche vient du cache, sinon du dernier nom retenu sur l'appareil. `repli` (CFG.cave, CFG.copieVers) ne sert qu'aux essais et à la transition. */
 let ficheAbsente = false;   // le serveur a répondu : ce compte n'a pas de fiche (inscription : demander)
+/* Plusieurs caves par compte (Félix, 24/12/2026) : la fiche peut porter `autres` = [noms de caves rejointes par invitation] et
+   `noms` = { cave: adresse de qui a invité }. `cave` reste SA cave. Le choix de la cave ouverte est propre à l'appareil
+   (localStorage maCave.choixCave.<uid>) ; on change par la pastille, ce qui recharge la page. */
+let mesCaves = [];   // [{ cave, nom }] du compte connecté, sa propre cave en premier
+const choixCave = u => 'maCave.choixCave.' + u.uid;
 async function caveDuCompte(u, base, retenir, repli) {
-  const memo = 'maCave.caveDe.' + u.uid;
+  const memo = 'maCave.caveDe.' + u.uid, memoListe = 'maCave.cavesDe.' + u.uid;
+  const choisir = liste => {   // la cave choisie sur cet appareil si le compte y a toujours droit, sinon la sienne
+    if (retenir) { mesCaves = liste; localStorage.setItem(memoListe, JSON.stringify(liste)); }
+    const ch = retenir && localStorage.getItem(choixCave(u));
+    return liste.some(x => x.cave === ch) ? ch : liste[0].cave;
+  };
   try {
-    const d = await F.getDoc(F.doc(base, (CFG.comptes || 'comptes') + '/' + u.uid)), c = d.exists() && d.data().cave;
-    if (c && NOM_CAVE.test(c)) { if (retenir) localStorage.setItem(memo, c); return c; }
+    const d = await F.getDoc(F.doc(base, (CFG.comptes || 'comptes') + '/' + u.uid)), f = d.exists() ? d.data() : {}, c = f.cave;
+    if (c && NOM_CAVE.test(c)) {
+      if (retenir) localStorage.setItem(memo, c);
+      return choisir([{ cave: c, nom: 'Ma cave' }, ...(Array.isArray(f.autres) ? f.autres : []).filter(x => typeof x === 'string' && NOM_CAVE.test(x) && x !== c)
+        .map(x => { const n = (f.noms || {})[x.replace(/\//g, '_')]; return { cave: x, nom: n ? 'Cave de ' + n : 'Cave partagée' }; })]);   // clé sans « / » (interdit dans un nom de champ)
+    }
     if (!d.metadata.fromCache) { ficheAbsente = !d.exists(); return repli || null; }   // le serveur dit : pas de fiche
   } catch (e) { console.warn('fiche du compte illisible', e.code || e); }   // hors ligne sans cache, ou règles sans fiche
-  return (retenir && localStorage.getItem(memo)) || repli || null;
+  const m = retenir && localStorage.getItem(memo);
+  if (m) { let l = []; try { l = JSON.parse(localStorage.getItem(memoListe)) || []; } catch {} return choisir(l.length ? l : [{ cave: m, nom: 'Ma cave' }]); }
+  return repli || null;
 }
+const caveAMoi = () => !!RACINE && RACINE === 'caves/' + (mesCaves[0]?.cave ?? RACINE.slice(6));   // la cave ouverte est la sienne (pas une cave rejointe)
+let inviteEnAttente = null;   // invitation vers une autre cave pour un compte qui a déjà la sienne, adresse pas encore confirmée
+async function invitationsRecues(u) {   // un compte qui a déjà sa cave et qu'on invite : la cave s'ajoute à sa fiche (adresse confirmée)
+  const mail = mailDe(u); if (!mail || !mesCaves.length || !navigator.onLine) return;
+  const refInv = F.doc(db, INVITATIONS() + '/' + mail);
+  let inv = null;
+  try { const d = await F.getDoc(refInv); if (d.exists() && !d.metadata.fromCache) inv = d.data(); } catch (e) { return; }
+  if (!inv || !NOM_CAVE.test(inv.cave || '')) return;
+  if (mesCaves.some(x => x.cave === inv.cave)) { F.deleteDoc(refInv).catch(() => {}); return; }   // déjà membre : l'invitation ne sert plus
+  if (!u.isAnonymous) {
+    await u.reload().catch(() => {});
+    if (!u.emailVerified) {
+      if (!localStorage.getItem('maCave.confirmation.' + u.uid)) {
+        F.useDeviceLanguage(auth); await F.sendEmailVerification(u).then(() => localStorage.setItem('maCave.confirmation.' + u.uid, '1'), e => console.warn('confirmation', e.code));
+      }
+      inviteEnAttente = inv; majPastille(); return;
+    }
+    await u.getIdToken(true);
+  }
+  try {
+    const b = F.writeBatch(db), de = inv.parEmail || '', nom = de ? 'Cave de ' + de : 'Cave partagée';
+    b.update(F.doc(db, FICHES() + '/' + u.uid), { autres: F.arrayUnion(inv.cave), ['noms.' + inv.cave.replace(/\//g, '_')]: de });
+    b.delete(refInv); await b.commit();
+    mesCaves.push({ cave: inv.cave, nom }); localStorage.setItem('maCave.cavesDe.' + u.uid, JSON.stringify(mesCaves));
+    inviteEnAttente = null; derniereErreur = ''; cavesNouvelle = nom; majPastille();
+  } catch (e) { console.warn('invitation refusée', e); }
+}
+let cavesNouvelle = '';   // nom de la cave qui vient d'être ajoutée (message dans la fenêtre du compte)
 /* Inscriptions (Félix, 24/12/2026) : un compte sans fiche a deux chemins.
    - Invité par un membre d'une cave (« Partager ma cave » : invitations/<adresse> = { cave, par, parEmail, date }) : il rejoint cette cave
      seul, sans Félix, après avoir confirmé son adresse (lien reçu par e-mail ; sinon un inconnu inscrit avec cette adresse y entrerait).
@@ -4556,7 +4600,7 @@ async function caveDuCompte(u, base, retenir, repli) {
    prend l'adresse de localStorage['maCave.mailEssai'] et n'a pas de confirmation. */
 const DEMANDES = () => CFG.demandes || 'demandes', INVITATIONS = () => CFG.invitations || 'invitations', FICHES = () => CFG.comptes || 'comptes';
 const caveInscrit = uid => (CFG.inscrits ? CFG.inscrits + '/' : '') + uid;
-const estAdmin = () => RACINE === 'caves/' + (CFG.admin || 'beta');
+const estAdmin = () => RACINE === 'caves/' + (CFG.admin || 'beta') && caveAMoi();   // un invité dans la cave beta n'administre rien
 const mailDe = u => ((u.isAnonymous && CFG.anonyme ? localStorage.getItem('maCave.mailEssai') : u.email) || '').trim().toLowerCase();
 let attenteCompte = '';   // '' | 'demande' (Félix doit valider) | 'confirmer' (invité : adresse à confirmer)
 const ouvrirQuandFiche = u => ecouteurs.push(F.onSnapshot(F.doc(db, FICHES() + '/' + u.uid), s => { if (s.exists() && !s.metadata.fromCache) location.reload(); }, () => {}));
@@ -4599,7 +4643,8 @@ async function inviter(adresse) {   // « Partager ma cave » : autorise cette a
   if (!navigator.onLine) return 'Pas de réseau : réessayez une fois connecté.';
   try {
     await F.setDoc(F.doc(db, INVITATIONS() + '/' + mail), { cave: RACINE.slice(6), par: utilisateur.uid, parEmail: utilisateur.email || '', date: new Date().toISOString() });
-    return `Invitation enregistrée. Envoyez le lien de l'appli à ${mail} : en créant son compte avec cette adresse, la personne arrivera dans votre cave.`;
+    return `Invitation enregistrée. Envoyez le lien de l'appli à ${mail} : en créant son compte avec cette adresse, la personne arrivera dans votre cave. `
+      + `Si elle a déjà un compte, votre cave s'ajoute à la sienne à sa prochaine ouverture de l'appli, après confirmation de son adresse.`;
   } catch (e) { return /permission/.test(e.code) ? 'Cette adresse a déjà une invitation, ou un compte.' : /unavailable/.test(e.code) ? 'Pas de réseau : réessayez une fois connecté.' : 'Échec (' + e.code + ').'; }
 }
 let demandesEnAttente = [];   // pour l'administrateur (bêta) : [{ id, email, date }]
@@ -4673,7 +4718,8 @@ function majPastille() {
   if (!utilisateur) { pastille.textContent = '👤 Se connecter'; return; }
   const enLigne = navigator.onLine && !etatSyn.cache;
   pastille.textContent = (attenteCompte === 'demande' ? '⏳ Inscription en attente' : attenteCompte === 'confirmer' ? '✉️ Adresse à confirmer' : derniereErreur ? '⚠️ Synchro' : etatSyn.attente ? (enLigne ? '⏳ Envoi…' : '📴 Hors ligne · gardé sur l\'appareil') : enLigne ? '☁️ À jour' : '📴 Hors ligne')
-    + (demandesEnAttente.length ? ' · 🔔 ' + demandesEnAttente.length : '');
+    + (demandesEnAttente.length ? ' · 🔔 ' + demandesEnAttente.length : '') + (inviteEnAttente ? ' · ✉️ Invitation' : '')
+    + (RACINE && !caveAMoi() ? ' · ' + (mesCaves.find(x => 'caves/' + x.cave === RACINE)?.nom || '') : '');
   pastille.title = 'Version ' + VERSION;
 }
 addEventListener('online', majPastille); addEventListener('offline', majPastille);
@@ -4731,9 +4777,17 @@ function fenetreCompte() {
         <p class="row" style="justify-content:flex-end;gap:6px"><button type="button" data-refuser="${esc(d.id)}">Refuser</button> <button type="button" class="primary" data-valider="${esc(d.id)}">Valider</button></p></div>`).join('')
         : '<p class="hint">Aucune demande.</p>'}
       <p class="hint">Valider ouvre à la personne une cave neuve et vide. Une personne invitée par un membre d'une cave n'apparaît pas ici : elle la rejoint seule.</p></fieldset>` : ''}
-    ${RACINE && pret && !estAdmin() ? `<fieldset id="synPartage"><legend>Partager ma cave</legend>
-      <p class="hint">Une personne de votre foyer peut avoir son propre compte sur cette même cave. Tapez son adresse e-mail, puis envoyez-lui le lien de l'appli :
-      en créant son compte avec cette adresse, elle arrive directement dans votre cave.</p>
+    ${mesCaves.length > 1 ? `<fieldset id="synCaves"><legend>Mes caves</legend>
+      ${mesCaves.map(x => `<p class="row" style="justify-content:space-between;gap:6px;margin:6px 0"><span>${esc(x.nom)}</span>${'caves/' + x.cave === RACINE
+        ? '<span class="hint">ouverte</span>' : `<button type="button" data-cave="${esc(x.cave)}">Ouvrir</button>`}</p>`).join('')}
+      ${cavesNouvelle ? `<p>${esc(cavesNouvelle)} a été ajoutée à vos caves.</p>` : ''}</fieldset>` : ''}
+    ${inviteEnAttente ? `<fieldset id="synInvite"><legend>Invitation</legend>
+      <p>${esc(inviteEnAttente.parEmail || 'Un membre')} vous invite à partager sa cave, en plus de la vôtre. Confirmez votre adresse en ouvrant le lien
+      reçu par e-mail (pensez aux indésirables), puis touchez « J'ai confirmé mon adresse ».</p>
+      <p><button type="button" id="synConfirme" class="primary">J'ai confirmé mon adresse</button> <button type="button" id="synRenvoi">Renvoyer l'e-mail</button></p></fieldset>` : ''}
+    ${RACINE && pret && caveAMoi() ? `<fieldset id="synPartage"><legend>Partager ma cave</legend>
+      <p class="hint">Une autre personne peut avoir accès à cette cave avec son propre compte. Tapez son adresse e-mail, puis envoyez-lui le lien de l'appli :
+      en créant son compte avec cette adresse, elle arrive directement dans votre cave ; si elle a déjà un compte, votre cave s'ajoute à la sienne.</p>
       <label>Adresse e-mail de la personne<input name="invite" type="email" autocomplete="off"></label>
       <p id="synPartageMsg"></p><button type="button" id="synInviter">Inviter</button></fieldset>` : ''}
     ${attenteCompte === 'confirmer' ? `<p><button type="button" id="synConfirme" class="primary">J'ai confirmé mon adresse</button> <button type="button" id="synRenvoi">Renvoyer l'e-mail</button></p>` : ''}
@@ -4761,6 +4815,7 @@ function fenetreCompte() {
     binv.disabled = true; dlg.querySelector('#synPartageMsg').textContent = '…';
     dlg.querySelector('#synPartageMsg').textContent = await inviter(dlg.querySelector('[name=invite]').value); binv.disabled = false;
   };
+  dlg.querySelectorAll('[data-cave]').forEach(b => b.onclick = () => { localStorage.setItem(choixCave(utilisateur), b.dataset.cave); location.reload(); });
   const bconf = dlg.querySelector('#synConfirme'), brenv = dlg.querySelector('#synRenvoi');
   if (bconf) bconf.onclick = () => location.reload();   // au lancement, sansFiche relit le compte auprès du serveur
   if (brenv) brenv.onclick = async () => {
@@ -4858,7 +4913,8 @@ function recevoir(nom, snap) {
   majPastille();
   recues.add(nom);
   // appareil jamais synchronisé : son cache est vide, il faut la réponse du serveur avant de décider quoi que ce soit
-  const connu = pret || localStorage.getItem(DRAPEAU) === utilisateur.uid + '@' + RACINE;
+  // une cave déjà ouverte sur cet appareil (changement de cave, maCave.vu.*) peut se lire dans le cache, même sans réseau
+  const connu = pret || localStorage.getItem(DRAPEAU) === utilisateur.uid + '@' + RACINE || !!localStorage.getItem('maCave.vu.' + utilisateur.uid + '@' + RACINE);
   if (recues.size === COLLS.length && (connu || !etatSyn.cache)) { clearTimeout(minuterie); minuterie = setTimeout(appliquer, 30); }
 }
 function composer(docs) {
@@ -4879,6 +4935,7 @@ function appliquer() {
     const drap = localStorage.getItem(DRAPEAU), cible = utilisateur.uid + '@' + RACINE, vide = !Object.keys(distant).length;
     // bêta et version des parents sur le même domaine partagent le localStorage : une cave venue d'une autre racine n'est jamais envoyée ici
     if (drap && drap.split('@')[1] !== RACINE) { etat.vins = []; etat.mouvements = []; etat.rayonnages = []; etat.salles = []; etat.prelevement = []; etat.textures = {}; etat.inventaire = { debut: null, faites: {} }; migrer(etat); }
+    if (drap !== cible && vide && etatSyn.cache) return;   // retour à une cave déjà vue, absente du cache : on attend le serveur (rien n'est envoyé)
     if (drap !== cible && vide) {   // première connexion et cave en ligne vide : on envoie la cave de l'appareil
       base = {}; baseC = {}; pret = true; localStorage.setItem(DRAPEAU, cible); pousser(); voile.remove(); return;
     }
@@ -4889,6 +4946,7 @@ function appliquer() {
     if (drap !== cible && etat.vins.length) try { localStorage.setItem('maCave.avantSynchro', JSON.stringify(etat)); } catch {}
     localStorage.setItem(DRAPEAU, cible);
   }
+  localStorage.setItem('maCave.vu.' + utilisateur.uid + '@' + RACINE, '1');
   const r = composer(distant);
   // fusion en place : les objets déjà affichés (fiche ouverte, rayonnage choisi…) restent les mêmes
   for (const c of LISTES) {
@@ -4947,6 +5005,7 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
     }
     RACINE = 'caves/' + cave;
     if (estAdmin()) suivreDemandes();
+    invitationsRecues(u).catch(e => console.warn('invitations', e));
     setTimeout(() => { if (!pret) voile.textContent = 'Chargement de la cave… (premier lancement : il faut du réseau)'; }, 8000);
     for (const nom of COLLS) {
       const cible = nom === 'meta' ? F.doc(db, RACINE + '/meta/etat') : F.collection(db, RACINE + '/' + nom);
