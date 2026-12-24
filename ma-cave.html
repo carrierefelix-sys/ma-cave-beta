@@ -927,7 +927,8 @@ const PHASES = { jeune: 'Trop jeune', pret: 'Prêt à boire', apogee: 'Apogée',
 const TYPES_CASE = {
   alveoles: 'Alvéoles (une bouteille par place)',
   casier: 'Casier (plusieurs bouteilles en vrac)',
-  caisse: 'Caisses / cartons'
+  caisse: 'Caisse',   // seulement la caisse posée (objet « Caisse ») : plus un type de case au choix depuis le 24/12/2026
+  couverte: 'Place prise par une caisse'
 };
 
 /* ---------- MODÈLES DE RAYONNAGE ----------
@@ -938,13 +939,28 @@ const STYLES = {
   metal:    { nom: 'Métal / fil', desc: 'Structure métallique fine', col: 10, niv: 12, pasL: .1, pasH: .1, D: .3, defaut: { type: 'alveoles', cap: 1, prof: 1, nb: 1 } },
   tubes:    { nom: 'Tubes / boisseaux', desc: 'Alvéoles rondes (terre cuite, PVC)', col: 8, niv: 8, pasL: .115, pasH: .115, D: .35, defaut: { type: 'alveoles', cap: 1, prof: 1, nb: 1 } },
   pierre:   { nom: 'Niches maçonnées', desc: 'Pierre ou brique, bouteilles en vrac', col: 4, niv: 3, pasL: .55, pasH: .45, D: .5, defaut: { type: 'casier', cap: 30, prof: 1, nb: 1 } },
-  etagere:  { nom: 'Étagère à caisses', desc: 'Plateaux pour caisses et cartons', col: 3, niv: 4, pasL: .75, pasH: .42, D: .5, defaut: { type: 'caisse', cap: 6, prof: 1, nb: 4 } },
+  etagere:  { nom: 'Étagère à caisses', desc: 'Plateaux : bouteilles couchées, ou caisses posées dessus', col: 3, niv: 4, pasL: .75, pasH: .42, D: .5, defaut: { type: 'casier', cap: 24, prof: 1, nb: 1 } },
   frigo:    { nom: 'Cave frigo', desc: 'Armoire à vin réfrigérée, à clayettes', col: 7, niv: 8, pasL: .085, pasH: .1, D: .5, defaut: { type: 'alveoles', cap: 1, prof: 1, nb: 1 } },
   // objets posés librement (Félix, 20/12/2026) : une pile de caisses (niveaux = caisses empilées) et un tonneau de décor, sans bouteilles
   caisse:   { nom: 'Caisse posée', desc: 'Caisse de 6 ou 12, empilable, au sol, sous ou sur un rayonnage', col: 1, niv: 1, pasL: .27, pasH: .18, D: .34, libre: true, prefixe: 'C', defaut: { type: 'caisse', cap: 6, prof: 1, nb: 1 } },
   tonneau:  { nom: 'Tonneau (décor)', desc: 'Fût de chêne debout, sans bouteilles', col: 1, niv: 1, pasL: .6, pasH: .9, D: .6, libre: true, deco: true, prefixe: 'T', defaut: { type: 'casier', cap: 1, prof: 1, nb: 1 } }
 };
-const hauteurDefaut = r => { const st = STYLES[r.style] || STYLES.bois; return +(st.libre ? r.niveaux * st.pasH : Math.min(2.6, Math.max(.4, r.niveaux * st.pasH + .14))).toFixed(2); };
+// caisses aux cotes réelles (Félix, 24/12/2026 : « une caisse de 6 ne peut pas prendre la place d'une seule bouteille ») : L = le long du rayonnage, P = profondeur, H = hauteur d'une caisse (m)
+const CAISSES = { '6c': { nom: '6 couchées (bois)', cap: 6, L: .27, P: .34, H: .18 }, '6d': { nom: '6 debout (carton)', cap: 6, L: .26, P: .18, H: .32 }, '12c': { nom: '12 couchées', cap: 12, L: .5, P: .34, H: .18 } };
+const formatCaisse = r => CAISSES[r.format] || (r.defaut?.cap > 6 ? CAISSES['12c'] : CAISSES['6c']);
+function regleCaisse(r, k) { const f = CAISSES[k]; r.format = k; r.defaut = { type: 'caisse', cap: f.cap, prof: 1, nb: 1 }; r.largeur = f.L; r.profondeur = f.P; r.hauteur = +(r.niveaux * f.H).toFixed(2); return r; }
+const RAYS_POSE = ['encoches', 'etagere', 'metal'];   // rayonnages qui portent une caisse (pas les casiers : elle n'y entre pas)
+const hauteurDefaut = r => { const st = STYLES[r.style] || STYLES.bois; return +(st.libre ? r.niveaux * (r.style === 'caisse' ? formatCaisse(r).H : st.pasH) : Math.min(2.6, Math.max(.4, r.niveaux * st.pasH + .14))).toFixed(2); };
+// plan <-> repère du rayonnage o (x le long, z vers la face A), comme matRay : rotation de -rot autour de la verticale
+function versLocal(o, px, py) { const [w, h] = dimsSol(o), a = o.rot * Math.PI / 180, dx = px - o.x - w / 2, dz = py - o.y - h / 2; return [dx * Math.cos(a) + dz * Math.sin(a), -dx * Math.sin(a) + dz * Math.cos(a)]; }
+function versPlan(o, lx, lz) { const [w, h] = dimsSol(o), a = o.rot * Math.PI / 180; return [o.x + w / 2 + lx * Math.cos(a) - lz * Math.sin(a), o.y + h / 2 + lx * Math.sin(a) + lz * Math.cos(a)]; }
+// pose la caisse c (cotes déjà réglées) sur la case (face, col, niv) du rayonnage o : bord gauche sur la colonne, devant au ras de la face
+function placerCaisse(c, o, face, col, niv, dx = 0) {   // dx : décalage le long du rayonnage (m)
+  const f = formatCaisse(c), L = o.largeur, cw = L / o.colonnes, nb = Math.ceil((f.L - .01) / cw), col0 = Math.max(1, Math.min(col, o.colonnes - nb + 1)), s = face === 'B' ? -1 : 1;
+  const [px, py] = versPlan(o, s * (Math.min(L / 2 - f.L / 2, -L / 2 + (col0 - 1) * cw + f.L / 2 + dx)), s * (o.profondeur / 2 - f.P / 2));
+  c.salle = o.salle; c.rot = (o.rot + (face === 'B' ? 180 : 0)) % 360; c.pose = niv;
+  const [w, h] = dimsSol(c); c.x = +(px - w / 2).toFixed(3); c.y = +(py - h / 2).toFixed(3); return c;
+}
 
 /* ---------- GARDE (années après le millésime : [début, fin]) ----------
    Recherche dans l'ordre : saisie du vin → appellation → région → couleur. Complétez librement. */
@@ -1100,6 +1116,25 @@ function migrer(e) {   // remet à niveau les anciennes sauvegardes
   (e.vins || []).forEach(v => { if ((v.gardeMin != null || v.gardeMax != null) && v.millesime && v.boireDe == null && v.boireJusque == null) {
     v.boireDe = v.millesime + (v.gardeMin ?? v.gardeMax); v.boireJusque = v.millesime + (v.gardeMax ?? v.gardeMin); v.gardeSource = v.gardeSource || 'votre saisie précédente (sans source)'; }
     delete v.gardeMin; delete v.gardeMax; });
+  e.rayonnages.forEach(r => { if (r.style === 'caisse' && !r.format) regleCaisse(r, r.defaut.cap > 6 ? '12c' : '6c'); });
+  for (const o of [...e.rayonnages]) {
+    if (STYLES[o.style]?.libre) continue;
+    for (const f of o.faces > 1 ? ['A', 'B'] : ['A']) for (let col = 1; col <= o.colonnes; col++) for (let niv = 1; niv <= o.niveaux; niv++) {
+      const key = `${f}-${col}-${niv}`, cfg = o.cases[key] || o.defaut; if (cfg.type !== 'caisse') continue;
+      const cap = cfg.cap || 6, ps = e.vins.flatMap(v => v.positions.filter(p => p.ray === o.id && p.face === f && p.col === col && p.niv === niv));
+      for (const k of [...new Set(ps.map(p => Math.floor(p.pos / cap)))].sort((a, b) => a - b)) {
+        const id = `${o.id}-${key}-${k}`; let c = e.rayonnages.find(x => x.id === id);
+        if (!c) {
+          let i = 1; while (e.rayonnages.some(x => x.code === 'C' + i || x.codeB === 'C' + i)) i++;
+          c = regleCaisse(nouveauRayonnage(e, { id, code: 'C' + i, style: 'caisse', colonnes: 1, niveaux: 1, faces: 1 }), cap > 6 ? '12c' : '6c');
+          placerCaisse(c, o, f, col, niv, k * formatCaisse(c).L); if (!RAYS_POSE.includes(o.style)) c.pose = 0;
+        }
+        ps.filter(p => Math.floor(p.pos / cap) === k).forEach(p => Object.assign(p, { ray: c.id, face: 'A', col: 1, niv: 1, pos: p.pos % cap }));
+      }
+      delete o.cases[key];
+    }
+    if (o.defaut.type === 'caisse') o.defaut = { ...(STYLES[o.style] || STYLES.bois).defaut };
+  }
   e.rayonnages.forEach(r => { if (r.style === 'frigo') { r.faces = 1; r.defaut = { ...r.defaut, type: 'alveoles', cap: 1 }; } });
   e.version = 3;
   return e;
@@ -1120,8 +1155,8 @@ etat = charger();
 /* ---------- cave : cases, adresses, occupation ---------- */
 const rayById = id => etat.rayonnages.find(r => r.id === id);
 const facesDe = r => r.faces > 1 ? ['A', 'B'] : ['A'];
-const cfgCase = (r, face, col, niv) => r.cases[`${face}-${col}-${niv}`] || r.defaut;
-const capa = c => c.type === 'alveoles' ? (c.cap || 1) * (c.prof || 1) : c.type === 'caisse' ? (c.nb || 1) * (c.cap || 6) : (c.cap || 1);
+const cfgCase = (r, face, col, niv) => couvertePar(r, face, col, niv) || r.cases[`${face}-${col}-${niv}`] || r.defaut;   // une case recouverte par une caisse posée n'a plus de place
+const capa = c => c.type === 'couverte' ? 0 : c.type === 'alveoles' ? (c.cap || 1) * (c.prof || 1) : c.type === 'caisse' ? (c.nb || 1) * (c.cap || 6) : (c.cap || 1);
 const ck = (ray, face, col, niv) => `${ray}|${face}|${col}|${niv}`;
 const lettreCol = c => { let t = ''; for (c = +c; c > 0; c = Math.floor((c - 1) / 26)) t = String.fromCharCode(65 + (c - 1) % 26) + t; return t; };
 const numNiv = (r, niv) => r.niveaux - niv + 1;                      // 1 = niveau du haut
@@ -1161,7 +1196,7 @@ function libres(r, face, col, niv, occ) {
   return l;
 }
 function* casesDe(r) { if (r.style === 'tonneau') return;   // tonneau de décor : aucune case
-  for (const face of facesDe(r)) for (let col = 1; col <= r.colonnes; col++) for (let niv = 1; niv <= r.niveaux; niv++) yield { face, col, niv }; }
+  for (const face of facesDe(r)) for (let col = 1; col <= r.colonnes; col++) for (let niv = 1; niv <= r.niveaux; niv++) if (!couvertePar(r, face, col, niv)) yield { face, col, niv }; }
 function capaRay(r) { let n = 0; for (const c of casesDe(r)) n += capa(cfgCase(r, c.face, c.col, c.niv)); return n; }
 const occRay = r => etat.vins.reduce((s, v) => s + v.positions.filter(p => p.ray === r.id).length, 0);
 const nonRangees = v => Math.max(0, v.quantite - v.positions.length);
@@ -2173,7 +2208,7 @@ function rRayon(occ, rech) {
         const grp = {}; cont.forEach(o => grp[o.v.id] = (grp[o.v.id] || 0) + 1);
         corps = Object.entries(grp).slice(0, 3).map(([id, n]) => { const v = vinById(id); return `<div>${dot(v.couleur)}${n}× ${esc(v.nom.slice(0, 11))} ${v.millesime ? String(v.millesime).slice(2) : ''}</div>`; }).join('') + (Object.keys(grp).length > 3 ? '<div>…</div>' : '');
       }
-      h += `<td><div class="${cls}" data-col="${col}" data-niv="${niv}"><div class="t"><span>${cfg.type === 'caisse' ? '📦' : cfg.type === 'casier' ? '▤' : '◌'}</span><span>${cont.length}/${cap}</span></div>${corps}</div></td>`;
+      h += `<td><div class="${cls}" data-col="${col}" data-niv="${niv}"><div class="t"><span>${cfg.type === 'caisse' || cfg.type === 'couverte' ? '📦' : cfg.type === 'casier' ? '▤' : '◌'}</span><span>${cfg.type === 'couverte' ? esc(rayById(cfg.par).code) : cont.length + '/' + cap}</span></div>${corps}</div></td>`;
     }
     h += '</tr>';
   }
@@ -2209,7 +2244,7 @@ function rPanneau(occ) {
   };
 }
 function champsCase(c, prefixe) {
-  return `<label class="wide">Type de case<select data-${prefixe}="type">${Object.entries(TYPES_CASE).map(([k, l]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  return `<label class="wide">Type de case<select data-${prefixe}="type">${Object.entries(TYPES_CASE).filter(([k]) => k === 'alveoles' || k === 'casier').map(([k, l]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${c.type === 'alveoles' ? `<label>Bouteilles côte à côte<input data-${prefixe}="cap" type="number" min="1" max="24" value="${c.cap || 1}"></label>
       <label>Bouteilles l'une derrière l'autre<input data-${prefixe}="prof" type="number" min="1" max="4" value="${c.prof || 1}"></label>`
     : c.type === 'caisse' ? `<label>Caisses par case<input data-${prefixe}="nb" type="number" min="1" max="20" value="${c.nb || 1}"></label>
@@ -2228,22 +2263,22 @@ function panneauRayon(el) {
   const sf = etat.salles.find(x => x.id === r.salle), seul = sf?.type === 'frigo';   // frigo à part (cuisine, garage) : ni pièce, ni placement
   const ca = r.style === 'caisse', deco = r.style === 'tonneau', libre = ca || deco;   // caisse posée (pile) / tonneau de décor
   el.innerHTML =`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${deco ? 'Tonneau' : ca ? 'Caisse' : 'Rayonnage'} ${esc(r.code)}</h3>${deco ? '' : '<button class="small primary" id="ouvrirRay">Voir de face</button>'}</div>
-    <p class="hint">${deco ? 'Décor : il se place sur le plan, sans bouteilles.' : `${occRay(r)}/${capaRay(r)} bouteilles · ${ca ? r.niveaux + ' caisse' + (r.niveaux > 1 ? 's empilées' : '') : r.colonnes * r.niveaux * r.faces + ' cases'}`}</p>
+    <p class="hint">${deco ? 'Décor : il se place sur le plan, sans bouteilles.' : `${occRay(r)}/${capaRay(r)} bouteilles · ${ca ? r.niveaux + ' caisse' + (r.niveaux > 1 ? 's empilées' : '') + texteCouv(r) : r.colonnes * r.niveaux * r.faces + ' cases'}`}</p>
     <div class="fgrid etroit">
       <label>${r.faces > 1 && !fr ? 'Code côté 1' : 'Code'}<input data-r="code" value="${esc(r.code)}"></label>
       ${r.faces > 1 && !fr ? `<label>Code côté 2<input data-r="codeB" value="${esc(r.codeB || '')}" placeholder="${esc(r.code)}/2"></label>` : ''}
       ${fr || libre ? '' : `<label>Faces<select data-r="faces"><option value="1" ${r.faces === 1 ? 'selected' : ''}>1 (contre un mur)</option><option value="2" ${r.faces === 2 ? 'selected' : ''}>2 (dos à dos)</option></select></label>`}
       ${libre ? '' : `<label>${fr ? 'Bouteilles par clayette' : 'Cases en largeur'}<input data-r="colonnes" type="number" min="1" max="60" value="${r.colonnes}"></label>`}
       ${deco ? '' : `<label>${fr ? 'Clayettes' : ca ? 'Caisses empilées' : 'Cases en hauteur'}<input data-r="niveaux" type="number" min="1" max="${ca ? 12 : 40}" value="${r.niveaux}"></label>`}
-      <label>Longueur (m)<input data-r="largeur" type="number" min="0.2" step="0.05" value="${r.largeur}"></label>
-      <label>Profondeur (m)<input data-r="profondeur" type="number" min="0.1" step="0.05" value="${r.profondeur}"></label>
-      <label>Hauteur (m)<input data-r="hauteur" type="number" min="0.2" step="0.05" value="${r.hauteur}"></label>
+      <label ${ca ? 'hidden' : ''}>Longueur (m)<input data-r="largeur" type="number" min="0.2" step="0.05" value="${r.largeur}"></label>
+      <label ${ca ? 'hidden' : ''}>Profondeur (m)<input data-r="profondeur" type="number" min="0.1" step="0.05" value="${r.profondeur}"></label>
+      <label ${ca ? 'hidden' : ''}>Hauteur (m)<input data-r="hauteur" type="number" min="0.2" step="0.05" value="${r.hauteur}"></label>
+      ${ca ? `<label class="wide">Format<select data-r="format">${Object.entries(CAISSES).map(([k, f]) => `<option value="${k}" ${formatCaisse(r) === f ? 'selected' : ''}>${f.nom} · ${Math.round(f.L * 100)} × ${Math.round(f.P * 100)} × ${Math.round(f.H * 100)} cm</option>`).join('')}</select></label>` : ''}
       ${STYLES[r.style]?.libre && !STYLES[r.style].deco ? (o => `<label class="wide">Posée sur<select data-r="pose"><option value="0">le sol</option>${o ? Array.from({ length: o.niveaux }, (_, i) => o.niveaux - i).map(v => `<option value="${v}" ${r.pose === v ? 'selected' : ''}>${esc(o.code)}, niveau ${numNiv(o, v)}</option>`).join('') : ''}</select></label>`)(sousRay(r)) : ''}
       ${STYLES[r.style]?.deco ? '' : `<label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).filter(([, x]) => !x.deco).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>`}
       ${seul ? '' : `<label class="wide">Pièce<select data-r="salle">${etat.salles.filter(s => s.type !== 'frigo').map(s => `<option value="${s.id}" ${s.id === r.salle ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>`}
     </div>
-    ${fr || deco ? '<div id="defCase" hidden></div>'
-      : ca ? `<div class="fgrid etroit" id="defCase"><label>Bouteilles par caisse<select data-d="cap">${[6, 12].map(n => `<option ${(r.defaut.cap || 6) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`
+    ${fr || libre ? '<div id="defCase" hidden></div>'
       : `<h3>Dans chaque case</h3><div class="fgrid etroit" id="defCase">${champsCase(r.defaut, 'd')}</div>`}
     <p class="hint" ${fr || libre ? 'hidden' : ''}>${Object.keys(r.cases).length ? Object.keys(r.cases).length + ' case(s) réglée(s) différemment (à modifier depuis la vue du rayonnage).' : 'Pour une case différente, ouvrez le rayonnage et cliquez dessus.'}</p>
     <div class="row">${seul ? '' : '<button class="small" id="rotRay">↻ Tourner</button><button class="small" id="dupRay">⧉ Dupliquer</button>'}${deco ? '' : '<button class="small" id="etqRay">🏷 Étiquettes</button>'}<button class="small" id="supRay">${seul ? 'Supprimer cette cave frigo' : 'Supprimer'}</button></div>`;
@@ -2258,8 +2293,9 @@ function panneauRayon(el) {
     else if (k === 'codeB') { const v = i.value.trim().toUpperCase(); if (!v || v === r.codeB) r.codeB = v; else if (!pris(v)) r.codeB = v; else alert('Code déjà utilisé.'); }
     else if (k === 'salle') r.salle = i.value;
     else if (k === 'pose') r.pose = +i.value;
+    else if (k === 'format') regleCaisse(r, i.value);
     else if (k === 'style') { r.style = i.value; if (r.style === 'frigo' || STYLES[r.style].libre) { r.faces = 1; r.defaut = { ...STYLES[r.style].defaut }; }
-      if (STYLES[r.style].libre) { r.colonnes = 1; if (STYLES[r.style].deco) r.niveaux = 1; r.largeur = STYLES[r.style].pasL; r.profondeur = STYLES[r.style].D; r.hauteur = hauteurDefaut(r); } }
+      if (STYLES[r.style].libre) { r.colonnes = 1; if (STYLES[r.style].deco) r.niveaux = 1; r.largeur = STYLES[r.style].pasL; r.profondeur = STYLES[r.style].D; r.hauteur = hauteurDefaut(r); if (r.style === 'caisse') regleCaisse(r, '6c'); } }
     else if (k === 'largeur' || k === 'profondeur' || k === 'hauteur') r[k] = Math.max(.1, num(i.value) || r[k]);
     else r[k] = Math.max(1, parseInt(i.value) || r[k]);
     if (fr && k === 'colonnes') r.largeur = +(r.colonnes * STYLES.frigo.pasL).toFixed(2);   // le frigo s'élargit / grandit avec ses bouteilles et ses clayettes
@@ -2267,8 +2303,7 @@ function panneauRayon(el) {
     if (k === 'salle') salleSel = r.salle;
     signalerPerte(); sauver(); rCave();
   });
-  $('#defCase').onchange = () => { r.defaut = lireCase($('#defCase'), 'd', r.defaut); if (ca) r.largeur = r.defaut.cap > 6 ? .5 : .27;   // caisse de 12 : plus large
-    signalerPerte(); sauver(); rCave(); };
+  $('#defCase').onchange = () => { r.defaut = lireCase($('#defCase'), 'd', r.defaut); signalerPerte(); sauver(); rCave(); };
   if (!deco) $('#ouvrirRay').onclick = () => { rayOuvert = r.id; faceSel = 'A'; compSel = null; rCave(); };
   if (!seul) $('#rotRay').onclick = () => { r.rot = (r.rot + 90) % 360; const s = etat.salles.find(x => x.id === r.salle), [w, h] = dimsSol(r); r.x = Math.min(r.x, Math.max(0, s.largeur - w)); r.y = Math.min(r.y, Math.max(0, s.profondeur - h)); sauver(); rCave(); };
   if (!seul) $('#dupRay').onclick = () => { const c = nouveauRayonnage(etat, { ...JSON.parse(JSON.stringify(r)), id: uid(), code: prochainCode(STYLES[r.style]?.prefixe), codeB: '', x: r.x + .2, y: r.y + .2 }); raySel = c.id; sauver(); rCave(); };
@@ -2349,6 +2384,12 @@ function vueCave(el, s) {
 }
 function panneauCase0(el, occ) {
   const r = rayById(rayOuvert), { face, col, niv } = compSel, cfg = cfgCase(r, face, col, niv), cap = capa(cfg);
+  if (cfg.type === 'couverte') {   // place prise par une caisse posée : on renvoie à la caisse
+    const c = rayById(cfg.par);
+    el.innerHTML = `<h3><span class="code" style="font-size:15px">${esc(codeCase(r, face, col, niv))}</span></h3><p class="hint">Place prise par la caisse ${esc(c.code)}${texteCouv(c)}.<br><button class="small primary" id="voirCaisse">Caisse ${esc(c.code)}</button></p>`;
+    $('#voirCaisse').onclick = () => { rayOuvert = null; compSel = null; raySel = c.id; rCave(); };
+    return;
+  }
   const k = ck(r.id, face, col, niv), cont = (occ.get(k) || []).slice().sort((a, b) => a.p.pos - b.p.pos), lib = libres(r, face, col, niv, occ);
   const grp = {}; cont.forEach(o => (grp[o.v.id] ||= []).push(o.p));
   const vR = vinById(rangerVin);
@@ -2371,7 +2412,9 @@ function panneauCase0(el, occ) {
     <div class="row" style="gap:6px"><input id="nbIci" type="number" min="1" value="${Math.min(nonRangees(vR), lib.length) || 1}" style="width:80px"><button class="small primary" id="rangerIci" ${lib.length && nonRangees(vR) ? '' : 'disabled'}>Ranger</button></div>`
     : '<p class="hint">Choisissez d\'abord un vin dans « Ranger un vin » ci-dessous.</p>'}
     <details style="margin-top:12px"><summary>Modifier cette case</summary><div class="fgrid etroit" id="cfgCase" style="margin-top:8px">${champsCase(cfg, 'c')}</div>
-      <p class="hint">Appliquer à :</p><div class="row" style="gap:6px"><button class="small" data-app="case">cette case</button><button class="small" data-app="col">toute la colonne</button><button class="small" data-app="niv">tout le niveau</button><button class="small" data-app="face">toute la face</button><button class="small" data-app="reset">revenir au défaut</button></div></details>`;
+      <p class="hint">Appliquer à :</p><div class="row" style="gap:6px"><button class="small" data-app="case">cette case</button><button class="small" data-app="col">toute la colonne</button><button class="small" data-app="niv">tout le niveau</button><button class="small" data-app="face">toute la face</button><button class="small" data-app="reset">revenir au défaut</button></div>
+      ${RAYS_POSE.includes(r.style) ? `<h3>Poser une caisse ici</h3><p class="hint">Elle prend sa vraie place : les cases qu'elle recouvre sont bloquées.</p>
+        <div class="row" style="gap:6px">${Object.entries(CAISSES).map(([k, f]) => `<button class="small" data-caisse="${k}">📦 ${f.nom}</button>`).join('')}</div>` : ''}</details>`;
   if (!document.body.classList.contains('implant')) {   // Ma cave (Félix, 20/12/2026 : « simple, clair, précis, pas de blabla ») : l'adresse, ce qu'il y a dedans, les gestes
     const nb = cont.length, plusieurs = cap > 1;
     h = `<div class="case-tete"><span class="code">${esc(codeCase(r, face, col, niv))}</span><span>${nb ? (plusieurs ? `${nb} / ${cap} bouteilles` : '1 bouteille') :plusieurs ? 'Vide · ' + cap + ' places' : 'Vide'}</span></div>`;
@@ -2407,6 +2450,10 @@ function panneauCase0(el, occ) {
   const ri = $('#rangerIci');
   if (ri) ri.onclick = () => { ranger(vR, r, face, col, niv, Math.max(1, parseInt($('#nbIci').value) || 1), occ); sauver(); rCave(); };
   $('#cfgCase').onchange = () => { const c = lireCase($('#cfgCase'), 'c', cfg); $('#cfgCase').innerHTML = champsCase(c, 'c'); };
+  el.querySelectorAll('[data-caisse]').forEach(b => b.onclick = () => {
+    const m = poserCaisse(r, face, col, niv, b.dataset.caisse, occ); if (typeof m === 'string') return alert(m);
+    compSel = null; sauver(); rCave();
+  });
   el.querySelectorAll('[data-app]').forEach(b => b.onclick = () => {
     const c = lireCase($('#cfgCase'), 'c', cfg), a = b.dataset.app;
     for (const x of casesDe(r)) {
@@ -2477,8 +2524,9 @@ function formatB(v) {
   return { kr: f[1], kl: f[2] };
 }
 // formes : bordelaise (épaule marquée), bourguignonne (épaule longue), champenoise (verre épais, bague), flûte d'Alsace
-const FORMES = { bord: { R: .0374, y1: .04, y2: .102, rc: .0148 }, bourg: { R: .0400, y1: -.025, y2: .098, rc: .0150 },
-  champ: { R: .0435, y1: -.03, y2: .088, rc: .0158, bague: .0188 }, flute: { R: .0355, y1: -.065, y2: .100, rc: .0145 } };
+// et : étiquette type de la forme (Félix, 24/12/2026 : étiquette redressée replaquée) = [largeur max, hauteur max, bas] en m ; la photo y garde ses proportions
+const FORMES = { bord: { R: .0374, y1: .04, y2: .102, rc: .0148, et: [.10, .12, -.12] }, bourg: { R: .0400, y1: -.025, y2: .098, rc: .0150, et: [.115, .095, -.12] },
+  champ: { R: .0435, y1: -.03, y2: .088, rc: .0158, bague: .0188, et: [.11, .085, -.12] }, flute: { R: .0355, y1: -.065, y2: .100, rc: .0145, et: [.075, .08, -.125] } };
 function formeB(v) {
   const t = norm((v.region || '') + ' ' + (v.appellation || ''));
   if (v.couleur === 'effervescent' || /champagne|cremant/.test(t)) return 'champ';
@@ -2602,15 +2650,16 @@ function texteAjuste(g, t, x, y, max) {
   const w = g.measureText(t).width; if (w <= max) return g.fillText(t, x, y);
   g.save(); g.translate(x, y); g.scale(max / w, 1); g.fillText(t, 0, 0); g.restore();
 }
-// étiquette de la bouteille sortie, enroulée sur un cylindre de 10 cm de haut (centre de l'image = côté -z, tourné vers la caméra).
-// Seule l'étiquette est opaque : le reste de l'image est transparent et laisse voir le verre.
+// étiquette de la bouteille sortie, enroulée sur le cylindre de l'étiquette type de la forme (f.et ; centre de l'image = côté -z, tourné vers la caméra).
+// Seule l'étiquette est opaque : le reste de l'image est transparent et laisse voir le verre. Le bas de l'étiquette est calé sur le bas de la bande.
 function texEtiquette(v, f) {
-  const tour = 2 * Math.PI * (f.R + .0007), W = 1024, H = Math.round(W * .1 / tour), pxm = W / tour;   // pixels par mètre (le même en largeur et en hauteur)
+  const [eW, eH] = f.et, tour = 2 * Math.PI * (f.R + .0007), W = 1024, H = Math.round(W * eH / tour), pxm = W / tour;   // pixels par mètre (le même en largeur et en hauteur)
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
-  const papier = (lw, lh) => { const x = (W - lw) / 2, y = (H - lh) / 2; g.fillStyle = '#f1e8d4'; g.fillRect(x, y, lw, lh); return [x, y]; };
+  const cadre = (lw, lh) => [(W - lw) / 2, H - lh];
+  const papier = (lw, lh) => { const [x, y] = cadre(lw, lh); g.fillStyle = '#f1e8d4'; g.fillRect(x, y, lw, lh); return [x, y]; };
   const dessinee = () => {   // sans photo : étiquette dessinée, sobre
-    const lw = .068 * pxm, lh = .085 * pxm, [x, y] = papier(lw, lh);
+    const lw = Math.min(eW, .068) * pxm, lh = Math.min(eH, .085) * pxm, [x, y] = papier(lw, lh);
     g.strokeStyle = '#9b7b45'; g.lineWidth = 3; g.strokeRect(x + 10, y + 10, lw - 20, lh - 20); g.lineWidth = 1; g.strokeRect(x + 17, y + 17, lw - 34, lh - 34);
     g.textAlign = 'center'; g.fillStyle = '#3a2329';
     g.font = `bold ${Math.round(lh * .11)}px Georgia, serif`; texteAjuste(g, v.nom, W / 2, y + lh * .36, lw * .8);
@@ -2620,9 +2669,9 @@ function texEtiquette(v, f) {
   };
   if (!v.photo) { dessinee(); return t; }
   const im = new Image();
-  im.onload = () => {   // la photo garde ses proportions : 9 cm de haut au plus, et jamais plus de 45 % du tour de la bouteille (au-delà, elle fuit dans la courbure)
-    let lh = .09, lw = lh * im.width / im.height; if (lw > tour * .45) { lw = tour * .45; lh = lw * im.height / im.width; }
-    const [x, y] = papier(lw * pxm, lh * pxm); g.drawImage(im, x, y, lw * pxm, lh * pxm);
+  im.onload = () => {   // la photo (étiquette redressée par la reconnaissance) garde ses proportions, dans l'étiquette type de la forme, jamais plus de 48 % du tour
+    const mw = Math.min(eW, tour * .48), k = Math.min(mw / im.width, eH / im.height), lw = im.width * k, lh = im.height * k;
+    const [x, y] = cadre(lw * pxm, lh * pxm); g.drawImage(im, x, y, lw * pxm, lh * pxm);   // pas de papier dessous : une étiquette découpée (PNG transparent) laisse voir le verre
     const o = g.createLinearGradient(x, 0, x + lw * pxm, 0);   // bords de l'étiquette un peu plus sombres : le papier épouse le verre
     o.addColorStop(0, 'rgba(0,0,0,.18)'); o.addColorStop(.12, 'rgba(0,0,0,0)'); o.addColorStop(.88, 'rgba(0,0,0,0)'); o.addColorStop(1, 'rgba(0,0,0,.18)');
     g.fillStyle = o; g.fillRect(x, y, lw * pxm, lh * pxm);
@@ -2671,7 +2720,7 @@ function init3D() {
     bout[k] = { f, verre: new T.LatheGeometry(profilB(f), 28), verreFin: new T.LatheGeometry(profilB(f), 72),
       etiqRangee: new T.CylinderGeometry(f.R + .0008, f.R + .0008, .085, 12, 1, true, Math.PI - 1.1, 2.2).translate(0, -.07 + Math.max(0, f.y1 + .04) * .3, 0),
       capsule: new T.LatheGeometry(profilCapsule(rcap, lc), 20), capsuleFin: new T.LatheGeometry(profilCapsule(rcap, lc), 64),
-      etiquette: new T.CylinderGeometry(f.R + .0007, f.R + .0007, .1, 72, 1, true).translate(0, -.075 + Math.max(0, f.y1 + .04) * .3, 0) };
+      etiquette: new T.CylinderGeometry(f.R + .0007, f.R + .0007, f.et[1], 72, 1, true).translate(0, f.et[2] + f.et[1] / 2, 0) };
   }
   Object.assign(G3, {
     el, ren, scene, cam, sun, ray: new T.Raycaster(),
@@ -2778,7 +2827,51 @@ function hautPose(r) {
   const g = geoRay(o), v = Math.min(r.pose, o.niveaux);
   return g.st === 'encoches' ? g.yb(v) + TRAV.h : fondCase(g, v);   // crémaillère : sur le dessus des traverses, pas dans les creux
 }
-const quatRay = r => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -r.rot * Math.PI / 180);
+// cases recouvertes par les caisses (Félix, 24/12/2026) : une caisse prend sa vraie place sur ou sous un rayonnage, les cases qu'elle touche n'ont plus de place.
+// Calculé une fois par tâche (la carte est jetée à la fin de la tâche en cours) ; var : cfgCase peut être appelé avant ce script (migration au chargement)
+var _couv = null;
+function couverture() {
+  if (_couv) return _couv;
+  const m = _couv = new Map(); queueMicrotask(() => { _couv = null; });
+  for (const c of etat.rayonnages) {
+    if (c.style !== 'caisse') continue;
+    const [w, h] = dimsSol(c), y0 = hautPose(c), y1 = y0 + (c.hauteur || formatCaisse(c).H), e = .01;
+    for (const o of etat.rayonnages) {
+      if (o === c || o.salle !== c.salle || STYLES[o.style]?.libre || o.style === 'frigo') continue;
+      const pts = [[c.x, c.y], [c.x + w, c.y], [c.x, c.y + h], [c.x + w, c.y + h]].map(([x, y]) => versLocal(o, x, y)), xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), g = geoRay(o);
+      if (x1 < -g.L / 2 + e || x0 > g.L / 2 - e || z1 < -g.D / 2 + e || z0 > g.D / 2 - e) continue;
+      for (const f of facesDe(o)) {
+        if (o.faces > 1 && (f === 'A' ? z1 < e : z0 > -e)) continue;
+        const [a, b] = f === 'A' ? [x0, x1] : [-x1, -x0], c0 = Math.max(1, Math.floor((a + g.L / 2 + e) / g.cw) + 1), c1 = Math.min(o.colonnes, Math.ceil((b + g.L / 2 - e) / g.cw));
+        for (let niv = 1; niv <= o.niveaux; niv++) { const fc = fondCase(g, niv); if (fc < y1 - e && fc + .08 > y0 + .005) for (let col = c0; col <= c1; col++) { const key = ck(o.id, f, col, niv); m.has(key) ? m.get(key).push(c) : m.set(key, [c]); } }   // .08 : diamètre d'une bouteille ; une case large (étagère) peut porter plusieurs caisses
+      }
+    }
+  }
+  return m;
+}
+function couvertePar(r, face, col, niv) { if (!etat?.rayonnages?.some(x => x.style === 'caisse')) return null; const l = couverture().get(ck(r.id, face, col, niv)); return l ? { type: 'couverte', cap: 0, par: l[0].id } : null; }
+function texteCouv(c) {   // « · couvre 8 places de R2 (R2-C-3 à R2-F-4) »
+  const par = {}; for (const [k, l] of couverture()) if (l.includes(c)) { const [id, f, col, niv] = k.split('|'); (par[id + '|' + f] ||= []).push([+col, +niv]); }
+  return Object.entries(par).map(([k, l]) => { const [id, f] = k.split('|'), o = rayById(id), cs = l.map(p => p[0]), ns = l.map(p => p[1]);
+    return ` · couvre ${l.length} place${l.length > 1 ? 's' : ''} de ${esc(o.code)} (${esc(codeCase(o, f, Math.min(...cs), Math.max(...ns)))} à ${esc(codeCase(o, f, Math.max(...cs), Math.min(...ns)))})`; }).join('');
+}
+// « Poser une caisse ici » (case d'un rayonnage, Construction de la cave) : refusé si la place n'est pas libre ; renvoie la caisse ou le message d'erreur
+function heurteCaisse(c) {   // une autre caisse occupe-t-elle le même volume (plan et hauteur, à 1 cm près) ?
+  const [w, h] = dimsSol(c), y0 = hautPose(c), y1 = y0 + c.hauteur;
+  return etat.rayonnages.some(x => { if (x === c || x.style !== 'caisse' || x.salle !== c.salle) return false; const [a, b] = dimsSol(x), z0 = hautPose(x);
+    return c.x < x.x + a - .01 && x.x < c.x + w - .01 && c.y < x.y + b - .01 && x.y < c.y + h - .01 && y0 < z0 + x.hauteur - .01 && z0 < y1 - .01; });
+}
+function poserCaisse(o, face, col, niv, k, occ) {
+  const c = regleCaisse(nouveauRayonnage(etat, { code: prochainCode('C'), style: 'caisse', colonnes: 1, niveaux: 1, faces: 1, defaut: { ...STYLES.caisse.defaut } }), k), cw = o.largeur / o.colonnes;
+  for (let dx = 0; placerCaisse(c, o, face, col, niv, dx), heurteCaisse(c) && dx + 2 * c.largeur <= cw + .005; dx += c.largeur + .005);   // case large (étagère) : la caisse se met à côté de celles déjà posées
+  _couv = null; const prises = [...couverture()].filter(([, l]) => l.includes(c)).map(([key]) => key);
+  const msg = !hautPose(c) ? 'Une caisse ne se pose pas sur ce rayonnage.' : heurteCaisse(c) ? 'Une autre caisse occupe déjà cette place.'
+    : prises.some(key => occ.get(key)?.length) ? 'Des bouteilles occupent la place de la caisse : rangez-les ailleurs d\'abord.' : '';
+  if (msg) { etat.rayonnages = etat.rayonnages.filter(x => x !== c); _couv = null; return msg; }
+  return c;
+}
+const quatRay = r =>new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -r.rot * Math.PI / 180);
 function matRay(r, s) {
   const [w, h] = dimsSol(r);
   return new THREE.Matrix4().compose(new THREE.Vector3(r.x + w / 2 - s.largeur / 2, hautPose(r), r.y + h / 2 - s.profondeur / 2), quatRay(r), new THREE.Vector3(1, 1, 1));
@@ -2890,23 +2983,11 @@ function emplacement3D(g, face, col, niv, cfg, pos, rf = 1, kl = 1) {   // posit
   }
   return { x, y, z: fz + n * (.012 - LB / 2 * sc * kl - d * LB * sc * 1.02), sc, n };
 }
-function caisses3D(g, M, face, col, niv, cfg, cont) {
-  const n = g.n(face), fz = g.fz(face), cx = g.cx(face, col), yb = fondCase(g, niv), nb = cfg.nb || 1, cap = cfg.cap || 6;
-  if (g.st === 'caisse') {   // caisse posée : une vraie caisse par niveau, même vide ; étiquette couleur du vin si elle contient quelque chose
-    const h = g.ch * .97, y = yb + h / 2, dedans = cont;
-    boite('caisse', M, cx, y, 0, g.cw * .98, h, g.D * .98);
-    for (const k of [-.18, .18]) boite('fonce', M, cx, y + k * h, g.D * .49 + .001, g.cw * .98, .006, .003);   // joints des planches
-    if (dedans.length) boite('etiq', M, cx, y, g.D * .49 + .003, g.cw * .45, h * .35, .004, CAPSULE[dedans[0].v.couleur] || CAPSULE.autre);
-    return;
-  }
-  const gx = Math.min(nb, Math.max(1, Math.floor(g.cw / .26))), gy = Math.ceil(nb / gx);
-  const w = g.cw / gx * .94, h = Math.min((g.ch - .02) / gy * .95, .2), dd = Math.min(g.dF * .92, .34);
-  for (let k = 0; k < nb; k++) {
-    const ix = k % gx, iy = Math.floor(k / gx), x = cx + n * (-g.cw / 2 + (ix + .5) * g.cw / gx), y = yb + h / 2 + iy * (h + .006);
-    const dedans = cont.filter(o => Math.floor(o.p.pos / cap) === k);
-    if (dedans.length) { boite('caisse', M, x, y, fz - n * (dd / 2 + .01), w, h, dd); boite('etiq', M, x, y, fz - n * .0085, w * .55, h * .4, .004, CAPSULE[dedans[0].v.couleur] || CAPSULE.autre); }
-    else boite('caisseVide', M, x, y, fz - n * (dd / 2 + .01), w, h, dd);
-  }
+function caisses3D(g, M, face, col, niv, cfg, cont) {   // caisse posée : une vraie caisse par niveau, même vide ; étiquette couleur du vin si elle contient quelque chose
+  const cx = g.cx(face, col), h = g.ch * .97, y = fondCase(g, niv) + h / 2;
+  boite('caisse', M, cx, y, 0, g.cw * .98, h, g.D * .98);
+  for (const k of [-.18, .18]) boite('fonce', M, cx, y + k * h, g.D * .49 + .001, g.cw * .98, .006, .003);   // joints des planches
+  if (cont.length) boite('etiq', M, cx, y, g.D * .49 + .003, g.cw * .45, h * .35, .004, CAPSULE[cont[0].v.couleur] || CAPSULE.autre);
 }
 function signature3D() {
   const s = etat.salles.find(x => x.id === salleSel), rs = etat.rayonnages.filter(r => r.salle === salleSel), ids = new Set(rs.map(r => r.id));
@@ -3445,7 +3526,7 @@ function majRay(garderGrille) {
   f.hauteur.value = hauteurDefaut({ style: f.modele.value, niveaux: +f.niveaux.value });
   const cap = f.colonnes.value * f.niveaux.value * f.faces.value * capa(st.defaut);
   $('#rayResume').textContent = st.deco ? 'Objet de décor : il se place sur le plan, sans bouteilles.'
-    : st.libre ? `${cap} bouteilles · caisses de ${st.defaut.cap} (12 se règle ensuite) · à poser au sol, sous ou sur un rayonnage : la glisser sur le plan, puis choisir « Posée sur ».`
+    : st.libre ? `${cap} bouteilles · caisses de 6 couchées (format : 6 debout ou 12, ensuite) · posée au sol. Pour la poser sur un rayonnage : ouvrez-le (Voir de face), touchez la case, puis « Poser une caisse ici ».`
     : `${cap} bouteilles · ${TYPES_CASE[st.defaut.type]} · les dimensions se recalculent avec les colonnes et niveaux, vous pouvez les corriger.`;
 }
 $('#frmRay').addEventListener('change', e => { if (e.target.name === 'modele') majRay(); if (['colonnes', 'niveaux', 'faces'].includes(e.target.name)) majRay(true); });
@@ -3456,7 +3537,7 @@ $('#dlgRay').addEventListener('close', () => {
   const d = { salle: s.id, code, style: k, faces: +f.faces.value, colonnes: Math.max(1, parseInt(f.colonnes.value) || 1), niveaux: Math.max(1, parseInt(f.niveaux.value) || 1),
     largeur: Math.max(.2, num(f.largeur.value) || 1), hauteur: Math.max(.2, num(f.hauteur.value) || 1), profondeur: Math.max(.1, num(f.profondeur.value) || .3), defaut: { ...STYLES[k].defaut } };
   [d.x, d.y] = placeLibre(s, d.largeur, d.profondeur);
-  const r = nouveauRayonnage(etat, d);
+  const r = nouveauRayonnage(etat, d); if (k === 'caisse') regleCaisse(r, '6c');   // cotes réelles
   raySel = r.id; rayOuvert = null; compSel = null; sauver(); rCave();
 });
 
@@ -3736,6 +3817,7 @@ $('#demo').onclick = () => {
   const r4 = R('tubes', { x: .05, y: 1.3, rot: 270, colonnes: 8, niveaux: 9, profondeur: .35 });
   const r5 = R('pierre', { x: 2.6, y: 5.45, rot: 180, colonnes: 4, niveaux: 3, profondeur: .5 });
   const r6 = R('metal', { x: 4.8, y: 2.4, faces: 2, colonnes: 12, niveaux: 12, profondeur: .6 });
+  const c1 = poserCaisse(r3, 'A', 2, 2, '6c', occIndex());   // une caisse de 6 posée sur l'étagère, à sa vraie taille
   const ex = [
     ['Château Exemple', 'Château Exemple', 'Pauillac', 'Bordeaux', 'rouge', 2012, 'Cabernet sauvignon, Merlot', 48, 45, 70, '2019-03-10', [r1, 'A', 1]],
     ['Côte de Nuits-Villages', 'Domaine des Essais', 'Côte de Nuits-Villages', 'Bourgogne', 'rouge', 2019, 'Pinot noir', 18, 32, 38, '2022-11-02', [r2, 'A', 1]],
@@ -3743,7 +3825,7 @@ $('#demo').onclick = () => {
     ['Sancerre', 'Domaine Modèle', 'Sancerre', 'Loire', 'blanc', 2022, 'Sauvignon blanc', 26, 21, 23, '2024-04-20', [r4, 'A', 1]],
     ['Riesling Grand Cru', 'Maison Démo', 'Alsace Grand Cru', 'Alsace', 'blanc', 2017, 'Riesling', 18, 28, 34, '2021-12-01', [r2, 'A', 4]],
     ['Côtes de Provence', 'Mas Fictif', 'Côtes de Provence', 'Provence', 'rose', 2024, 'Grenache, Cinsault', 36, 12, 12, '2025-06-30', [r5, 'A', 1]],
-    ['Champagne Brut', 'Maison Échantillon', 'Champagne', 'Champagne', 'effervescent', null, 'Chardonnay, Pinot noir', 24, 35, 38, '2024-12-10', [r3, 'A', 1]],
+    ['Champagne Brut', 'Maison Échantillon', 'Champagne', 'Champagne', 'effervescent', null, 'Chardonnay, Pinot noir', 6, 35, 38, '2024-12-10', [c1, 'A', 1]],
     ['Sauternes', 'Château Imaginaire', 'Sauternes', 'Bordeaux', 'liquoreux', 2009, 'Sémillon', 9, 55, 80, '2015-09-01', [r6, 'A', 1]],
     ['Madiran', 'Domaine Pour Voir', 'Madiran', 'Sud-Ouest', 'rouge', 2015, 'Tannat', 24, 18, 24, '2018-02-14', [r6, 'B', 1]]
   ];
@@ -4088,7 +4170,7 @@ var ETQ = (() => {
    Détection des lignes de texte (modèle « det », carte de probabilité DB) puis reconnaissance de chaque ligne (modèle latin, décodage CTC).
    Mêmes réglages que RapidOCR (seuil 0,3, boîtes 0,5, agrandissement 1,6). Fichiers dans ocr/ (voir ocr/LICENCES.txt). Banc d'essai : essais/etiquette. */
 var OCRP = (() => {
-  let det = null, rec = null, dict = null, cadre = null;
+  let det = null, rec = null, dict = null, cadre = null, etq = null;
   async function init(dossier) {   // dossier des fichiers : moteur onnxruntime, modèles et dictionnaire
     if (det) return;
     ort.env.wasm.wasmPaths = new URL(dossier, location.href).href; ort.env.wasm.numThreads = 1;   // un seul fil : GitHub Pages ne peut pas activer l'isolation cross-origin
@@ -4161,8 +4243,59 @@ var OCRP = (() => {
       else r = await ligne(img, b.x0, b.y0, bw, bh);
       if (r.s && r.conf >= 0.5) { lignes.push(r.s); lues.push(b); }
     }
-    cadre = cadrer(lues, W, H);
+    cadre = cadrer(lues, W, H); etq = null; try { etq = decouper(img, lues, W, H); } catch (e) { console.error(e); }
     return lignes.join('\n');
+  }
+  /* Étiquette seule (Félix, 24/12/2026 : « un recadrage qui reconnaît la forme de l'étiquette ») : image tournée de l'angle médian des lignes lues,
+     couleur du papier = la plus fréquente entre les lettres ; chaque bord = premier passage du papier à autre chose (verre, fond) en partant du texte.
+     Un bord non trouvé garde celui du cadre des lignes lues. Renvoie un canvas, ou null (rien trouvé : on garde le cadre).
+     Raccourci : ni perspective ni déroulé du cylindre (rayon de la bouteille inconnu) ; étiquette sombre ou fond de la couleur du papier : repli. */
+  function decouper(img, bs, W, H) {
+    if (bs.length < 2 || !cadre) return null;
+    const ths = bs.map(b => b.penche ? b.penche.th : 0).sort((a, b) => a - b), th = ths[ths.length >> 1];
+    const k = 320 / Math.max(W, H), w = Math.round(W * k), h = Math.round(H * k), co = Math.cos(th), si = Math.sin(th);
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true });
+    g.translate(w / 2, h / 2); g.rotate(-th); g.drawImage(img, -w / 2, -h / 2, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    const rot = (x, y) => { x = x * k - w / 2; y = y * k - h / 2; return [x * co + y * si + w / 2, -x * si + y * co + h / 2]; };   // point de la photo -> image tournée réduite
+    const pts = bs.flatMap(b => [rot(b.x0, b.y0), rot(b.x1, b.y0), rot(b.x0, b.y1), rot(b.x1, b.y1)]);
+    const q = (j, f) => { const v = pts.map(p => p[j]).sort((a, b) => a - b); return v[Math.round(f * (v.length - 1))]; }, t = bs.length >= 10 ? 0.05 : 0;
+    const tx0 = Math.max(0, Math.floor(q(0, t))), tx1 = Math.min(w - 1, Math.ceil(q(0, 1 - t))), ty0 = Math.max(0, Math.floor(q(1, t))), ty1 = Math.min(h - 1, Math.ceil(q(1, 1 - t)));
+    if (tx1 - tx0 < 8 || ty1 - ty0 < 8) return null;
+    // couleur du papier : la case la plus fréquente (3 bits par canal : l'ombrage ne l'éparpille pas) au centre de la zone du texte ; pp = pixel de cette couleur (à 48 près sur chaque canal)
+    const hist = new Map(), cx = (tx1 - tx0) / 5, cy = (ty1 - ty0) / 5;
+    for (let y = Math.round(ty0 + cy); y <= ty1 - cy; y++) for (let x = Math.round(tx0 + cx); x <= tx1 - cx; x++) { const i = 4 * (y * w + x), cl = (d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5; hist.set(cl, (hist.get(cl) || 0) + 1); }
+    const [mode] = [...hist].sort((a, b) => b[1] - a[1])[0], P = [(mode >> 6) * 32 + 16, (mode >> 3 & 7) * 32 + 16, (mode & 7) * 32 + 16];
+    // suivi, rangée par rangée (colonne par colonne), depuis le bord du texte : on avance tant que le pixel est du papier, ou change peu du précédent
+    // sans trop s'assombrir (l'ombre du cylindre) ; on s'arrête au premier saut (bord du papier, verre, lettre). 6 px de lettre tolérés au départ.
+    const ec = (j, r, v, b) => Math.max(Math.abs(d[4 * j] - r), Math.abs(d[4 * j + 1] - v), Math.abs(d[4 * j + 2] - b)), lu = j => d[4 * j] + d[4 * j + 1] + d[4 * j + 2], LP = P[0] + P[1] + P[2];
+    const va = (de, pas, b, ligne, max) => { let prec = -1;
+      for (let n = 0; n <= max; n++) { const a = de + pas * n; if (a < 0 || a >= (ligne ? h : w)) return n; const j = ligne ? a * w + b : b * w + a;
+        const ok = ec(j, ...P) < 56 || prec >= 0 && ec(j, d[4 * prec], d[4 * prec + 1], d[4 * prec + 2]) < 20 && lu(j) > 0.4 * LP;
+        if (ok) prec = j; else if (prec >= 0 || n >= 6) return n; }
+      return max + 1; };
+    // bord = la distance atteinte par 80 % des rangées (les autres butent sur des lettres), s'il est net : 35 % des rangées s'arrêtent à 3 px près
+    const cherche = (de, pas, ligne, b0, b1, max) => { const v = []; for (let b = b0; b <= b1; b++) v.push(va(de, pas, b, ligne, max)); v.sort((x, y) => x - y);
+      const q = v[Math.floor(0.8 * (v.length - 1))], n = ligne ? h : w; if (q > max) return null;
+      if ((de + pas * q < 0 || de + pas * q >= n) && (ligne ? ty1 - ty0 : tx1 - tx0) < 0.4 * n) return null;   // jusqu'au bord de la photo : un fond de la couleur du papier, sauf photo prise de près
+      return v.filter(x => Math.abs(x - q) <= 3).length >= 0.35 * v.length ? Math.max(0, Math.min((ligne ? h : w) - 1, de + pas * q)) : null; };
+    // repli, côté par côté : le cadre des lignes lues (dans l'image tournée)
+    const cs = [[cadre.x, cadre.y], [cadre.x + cadre.w, cadre.y], [cadre.x, cadre.y + cadre.h], [cadre.x + cadre.w, cadre.y + cadre.h]].map(([x, y]) => rot(x, y));
+    const cx0 = Math.max(0, Math.min(...cs.map(p => p[0]))), cx1 = Math.min(w - 1, Math.max(...cs.map(p => p[0]))), cy0 = Math.max(0, Math.min(...cs.map(p => p[1]))), cy1 = Math.min(h - 1, Math.max(...cs.map(p => p[1])));
+    // côtés : à une largeur de texte au plus ; haut et bas : l'étiquette pas plus haute que 1,6 fois sa largeur
+    const lt = tx1 - tx0, eL = cherche(tx0, -1, false, ty0, ty1, lt), eR = cherche(tx1, 1, false, ty0, ty1, lt);
+    const L = eL ?? cx0, R = eR ?? cx1, m0 = Math.round(Math.max(L, tx0)), m1 = Math.round(Math.min(R, tx1)), hmax = 1.6 * (R - L) - (ty1 - ty0);
+    let eT = hmax > 0 ? cherche(ty0, -1, true, m0, m1, hmax) : null, eB = hmax > 0 ? cherche(ty1, 1, true, m0, m1, hmax) : null;
+    if (eT != null && eB != null && eB - eT > 1.6 * (R - L)) { if (ty0 - eT > eB - ty1) eT = null; else eB = null; }
+    const T = eT ?? cy0, B = eB ?? cy1;
+    if (eL == null && eR == null && eT == null && eB == null || Math.abs(th) > 0.09 && [eL, eR, eT, eB].includes(null)) return null;   // photo penchée : les quatre bords, sinon le cadre droit
+    // découpe dans la photo entière, tournée de la même façon (960 px au plus)
+    const kk = Math.min(1, 960 / (Math.max(R - L, B - T) / k)), o = document.createElement('canvas');
+    o.width = Math.round((R - L + 1) / k * kk); o.height = Math.round((B - T + 1) / k * kk);
+    const go = o.getContext('2d'), s = kk / k; go.scale(s, s); go.translate(-L, -T); go.translate(w / 2, h / 2); go.rotate(-th); go.translate(-w / 2, -h / 2); go.scale(k, k);
+    go.drawImage(img, 0, 0); o.bords = [eL, eT, eR, eB].map(e => e == null ? 0 : 1).join('');   // pour le banc : bords trouvés (gauche, haut, droite, bas) et coins dans la photo
+    o.coins = [[L, T], [R + 1, T], [R + 1, B + 1], [L, B + 1]].map(([x, y]) => { x -= w / 2; y -= h / 2; return [(x * co - y * si + w / 2) / k, (x * si + y * co + h / 2) / k]; });
+    return o;
   }
   // cadre de l'étiquette (pour la photo du vin et la bouteille 3D) : la zone des lignes lues, sans les lignes isolées
   // (5 % de chaque bord quand il y en a au moins 10), plus une marge ; null si c'est presque toute la photo ou presque rien
@@ -4176,7 +4309,7 @@ var OCRP = (() => {
     return part > 0.85 || part < 0.04 ? null : { x: Math.round(x0), y: Math.round(y0), w: Math.round(x1 - x0), h: Math.round(y1 - y0) };
   }
   console.assert(cadrer([{ x0: 100, y0: 100, x1: 200, y1: 120 }, { x0: 110, y0: 140, x1: 190, y1: 160 }], 400, 400)?.w === 164, 'cadrer');
-  return { init, lire, cadre: () => cadre };
+  return { init, lire, cadre: () => cadre, etiquette: () => etq };
 })();
 
 /* ---------- écran : « Ajouter un vin » → photo de l'étiquette → vin prérempli, liste à choisir, ou « aucune correspondance ».
@@ -4260,7 +4393,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-21 08:16";
+window.CAVE_VERSION = "b\u00eata 2026-12-24 10:26";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -4360,6 +4493,9 @@ async function caveDuCompte(u, base, retenir, repli) {
 const estObj = x => x && typeof x === 'object' && !Array.isArray(x);
 const canon = x => JSON.stringify(x, (k, v) => estObj(v) ? Object.keys(v).sort().reduce((o, c) => (o[c] = v[c], o), {}) : v);
 const copie = x => JSON.parse(JSON.stringify(x));
+// état au lancement (localStorage) : ce qui est changé avant que la synchro soit prête (lancement hors ligne, fiche rouverte par la reprise…)
+// est envoyé, et non écrasé par le cache de Firestore (perte d'un vin ajouté hors ligne, vue le 24/12)
+const lancementC = canon(etat);
 let cpt = 0;
 const idT = () => (Date.now() * 1000 + cpt++ % 1000).toString(36) + uid().slice(0, 4);   // id des mouvements, dans l'ordre de création
 
@@ -4569,6 +4705,10 @@ function appliquer() {
     if (drap && drap.split('@')[1] !== RACINE) { etat.vins = []; etat.mouvements = []; etat.rayonnages = []; etat.salles = []; etat.prelevement = []; etat.textures = {}; etat.inventaire = { debut: null, faites: {} }; migrer(etat); }
     if (drap !== cible && vide) {   // première connexion et cave en ligne vide : on envoie la cave de l'appareil
       base = {}; baseC = {}; pret = true; localStorage.setItem(DRAPEAU, cible); pousser(); voile.remove(); return;
+    }
+    if (drap === cible && avant !== lancementC) {   // appareil connu, changé avant d'être prêt : on envoie ces changements par rapport au lancement
+      base = enDocs(JSON.parse(lancementC)); baseC = {}; pret = true; pousser(); ecrireLocal(); voile.remove();
+      setTimeout(appliquer, 300); return;   // puis on reprend ce que le cache apporte (Firestore a déjà vu ces écritures)
     }
     if (drap !== cible && etat.vins.length) try { localStorage.setItem('maCave.avantSynchro', JSON.stringify(etat)); } catch {}
     localStorage.setItem(DRAPEAU, cible);
