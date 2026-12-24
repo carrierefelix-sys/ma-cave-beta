@@ -3884,9 +3884,10 @@ var ETQ = (() => {
   }
   console.assert(lev('vivonni', 'vivonne', 1) === 1 && lev('ioquefori', 'roquefort', 2) === 2 && lev('abc', 'xyz', 1) === 2, 'lev');
 
-  let CEPM = new Set(), LIEUX = [], NOMSLIEUX = new Set(), G = null, VOC = null, APP = null, NOMAPP = null, VCLES = null;   // groupes de domaines (même nom distinctif), vocabulaire mot -> groupes, appellations
+  let nIdx = 0, CEPM = new Set(), LIEUX = [], NOMSLIEUX = new Set(), G = null, VOC = null, APP = null, NOMAPP = null, VCLES = null;   // groupes de domaines (même nom distinctif), vocabulaire mot -> groupes, appellations
   function indexer() {
-    if (G || !CAT_DOM.length) return;   // pas d'index tant que le catalogue n'est pas chargé, sinon il resterait vide
+    if (G && nIdx === CAT_DOM.length || !CAT_DOM.length) return;   // pas d'index tant que le catalogue n'est pas chargé ; refait si odbl.js (chargé après) l'a allongé
+    nIdx = CAT_DOM.length;
     // cépages d'un seul mot (« Cave de Chardonnay » n'est pas lu sur « CHARDONNAY ») ; pas « franc » de « Cabernet franc » (Château Franc Mayne)
     if (typeof VX !== 'undefined') VX.cep.forEach(c => { const m = nrm(c); m.split(' ').forEach(x => CEPM.add(x)); if (m.length >= 4 && !m.includes(' ')) VIDES.add(m); });
     G = []; VOC = new Map(); const parCle = new Map();
@@ -3899,6 +3900,8 @@ var ETQ = (() => {
       const gdom = new Map(); G.forEach(g => g.vx.forEach(i => gdom.set(i, g)));
       VX.vins.forEach((w, i) => { const g = gdom.get(w[1]); if (g) g.cuv.push(i); });
     }
+    // cave connue par OpenStreetMap seulement (odbl.js : lieux posés par les contributeurs, parfois une marque, « Whispering Angel ») : proposée, jamais remplie, et hors du calcul de rareté
+    G.forEach(g => g.osm = !g.vx.length && g.cat.every(i => CD[i].src === 'OpenStreetMap'));
     G.forEach((g, gi) => g.t.forEach(m => (VOC.get(m) || VOC.set(m, []).get(m)).push(gi)));
     // appellations : chaque nom accepté par l'INAO (« Moulis ou Moulis-en-Médoc », « Côtes de Bourg, Bourg et Bourgeais ») ; NOMAPP : nom -> indice CAT_APP
     APP = []; NOMAPP = new Map();
@@ -3981,7 +3984,7 @@ var ETQ = (() => {
           if (o) r[j] = { q: 0.6, p: L.pos.get(o), o, loin: true }; });
       if (r.some(x => !x) || r.some(x => x.loin) && !corroboreG(g, appsLues, apps, true)) continue;   // lecture lointaine : l'appellation du domaine doit être lue aussi
       // rareté du nom : nombre de domaines dont le nom contient tous ces mots (« Gérard Bertrand » est rare, « Bertrand » seul ne l'est pas)
-      const n = g.t.map(m => new Set(VOC.get(m))).reduce((a, b) => new Set([...a].filter(x => b.has(x)))).size;
+      const n = Math.max(1, g.t.map(m => new Set(VOC.get(m).filter(gi => !G[gi].osm))).reduce((a, b) => new Set([...a].filter(x => b.has(x)))).size);
       // un mot qui appartient à une appellation lue compte peu : « PUISSEGUIN » est l'appellation, pas le nom du « Roc de Puisseguin »
       const somme = poidsApp => Math.round(r.reduce((s, x, j) => s + x.q * Math.min(g.t[j].length, 10) * (motsApp.has(g.t[j]) ? poidsApp : 1), 0) * RARE(n) * 10) / 10;
       const p0 = Math.min(...r.map(x => x.p)), avant = L.o[p0 - 1], colle = PREFIXES.has([...PREFIXES].find(p => (L.o[p0] || '').startsWith(p) && L.o[p0].length > p.length + 3));
@@ -4111,22 +4114,26 @@ var ETQ = (() => {
   function chercher(texte) {
     indexer(); if (!G) return { etat: 'aucun', choix: [], millesime: null };   // catalogue absent : jamais de vin au hasard
     const A = analyser(texte), res = { etat: 'aucun', choix: [], millesime: A.millesime, A };
-    const [b, s] = A.cands;
+    const nonOsm = A.cands.filter(c => !c.g.osm), [b, s] = nonOsm.length ? nonOsm : A.cands;   // une cave d'OpenStreetMap seule ne passe pas devant un domaine des autres sources
     const items = g => { const cs = cuvees(g, A), f = ficheDe(g), cv = cuveeSure(cs); return cv ? [{ t: 'cuv', i: cv.i }] : [...(f ? [f] : []), ...cs.slice(0, f ? 1 : 2).map(x => ({ t: 'cuv', i: x.i }))]; };
     // nom de famille lu exactement (« ZIEGLER ») : les domaines qui le portent avec un prénom, si leur appellation est lue aussi ; liste seulement
     const appsL = new Set(A.apps.map(a => a.i));
     const fam = b && b.r.every(x => x.q === 1) ? [] : [...A.L.pos.keys()].filter(m => m.length >= 6 && !VIDES.has(m) && !A.motsApp.has(m) && !CEPM.has(m) && VOC.has(m))
       .flatMap(m => { const gs = VOC.get(m).map(i => G[i]).filter(g => g.t.length >= 2 && corroboreG(g, appsL, A.apps, true)); return gs.length <= 8 ? gs : []; }).slice(0, 3);
+    // nom lu exactement, porté par 6 domaines au plus, sans appellation qui le confirme (« SCHUTZ », « JAVILLIER ») : ajouté en fin de liste, jamais rempli
+    const exacts = [...A.L.pos.keys()].filter(m => m.length >= 6 && !VIDES.has(m) && !GENERIQUES.has(m) && !A.motsApp.has(m) && !CEPM.has(m) && VOC.has(m))
+      .flatMap(m => { const gs = VOC.get(m).map(i => G[i]); return gs.length <= 6 ? gs : []; }).slice(0, 2).flatMap(items).concat(produitsLus(A));   // + produits Open Food Facts
+    const avecExacts = (l, n) => [...l.slice(0, n), ...exacts].filter((x, j, t) => t.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, n + 3);   // en plus des n places, à la fin
     if (b) {
       // confirmé : « Château… » devant le nom, une appellation du domaine lue, ou un nom de plusieurs mots rares lu en entier (« GÉRARD BERTRAND »)
       const confirme = c => c.prefixe || c.corrobore || (c.g.t.length >= 2 && c.score >= 2 * S_SUR);
       const meme = (x, y) => x.g.t.every(m => y.g.t.some(n => lev(m, n, k(m)) <= k(m)));   // variante d'écriture du même domaine (« L'Egise Clinet »)
       const devant = !s || meme(s, b) || s.score < ECART * b.score || (b.corrobore && !s.corrobore && b.score >= s.score) || (!confirme(s) && s.score <= b.score);
-      const domSur = b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b) && !A.douteux(b)
+      const domSur = !b.g.osm && b.score >= S_SUR && confirme(b) && devant && (b.corrobore || !A.rivaux(b).length) && !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b) && !A.douteux(b)
         && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));   // nom coupé, nom qui continue, ou « CHÂTEAU X » avec un X qui n'est pas ce vin : jamais rempli seul
       const cs = cuvees(b.g, A), cv = cuveeSure(cs), f = ficheDe(b.g);
       // cuvée lue sur l'étiquette (« IM BERG »), domaine confirmé par son appellation, sans rival : remplie même sous le seuil S_SUR
-      const garde = !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b) && !A.douteux(b) && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));
+      const garde = !b.g.osm && !b.r.some(x => x.coupe || x.loin) && !b.suite && !(NOMSLIEUX.has(b.g.t.join(' ')) && !b.adjacent) && !A.embouteilleur(b) && !A.douteux(b) && A.nomsLus.every(m => m.some(w => b.r.some(x => x.o === w) || b.g.t.includes(w)));
       if (!domSur && cv && b.corrobore && b.score >= S_MIN && devant && !A.rivaux(b).length && garde) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
       if (domSur && cv) return { ...res, etat: 'sur', choix: [{ t: 'cuv', i: cv.i }] };
       // domaine sûr, cuvée indécise : on remplit le domaine (sa fiche), la cuvée reste à préciser
@@ -4135,20 +4142,32 @@ var ETQ = (() => {
       const mq0 = b.score < S_SUR ? cuveesParMarque(A).slice(0, 3).map(i => ({ t: 'cuv', i })) : [];   // domaines faibles : une marque de cuvée lue passe devant
       res.etat = 'choix'; res.choix = [...mq0, ...fam, ...A.cands.filter(c => confirme(c) && (c.corrobore || c.score >= S_SUR)).slice(0, 3).map(c => c.g), ...(confirme(b) && b.score >= S_SUR ? A.rivaux(b).slice(0, 2) : [])]
         .flatMap(x => x.t === 'cuv' ? [x] : items(x))   // (un groupe a t = ses mots)
-        .filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 6);
-      if (res.choix.length) return res;
+        .filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j);
+      if (res.choix.length) return { ...res, choix: avecExacts(res.choix, 6) };   // les noms exacts ne font pas une liste à eux seuls ici : le repli par marque passe avant
       // rien de confirmé : les noms lus en entier sont proposés quand même (« LESTAC » … « BORDEAUX »), jamais remplis
       res.choix = A.cands.filter(c => c.g.t.join('').length >= 5).slice(0, 3).flatMap(c => items(c.g)).filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 5);
       const mq = cuveesParMarque(A).slice(0, 3).map(i => ({ t: 'cuv', i }));   // une marque de cuvée lue (deux mots) passe devant
-      res.choix = [...mq, ...fam.flatMap(items), ...res.choix].filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j).slice(0, 5);
+      res.choix = avecExacts([...mq, ...fam.flatMap(items), ...res.choix].filter((x, j, l) => l.findIndex(y => y.t === x.t && y.i === x.i) === j), 5);
       if (res.choix.length) return { ...res, proches: !mq.length };
       res.etat = 'aucun';
     }
     // aucun domaine : une cuvée dont la marque est lue (« AIMERY » … « 1531 » pour Sieur d'Arques) ; seulement proposée
     if (fam.length) return { ...res, etat: 'choix', choix: fam.flatMap(items).slice(0, 5), proches: true };
     const marques = cuveesParMarque(A);
-    if (marques.length) return { ...res, etat: 'choix', choix: marques.slice(0, 4).map(i => ({ t: 'cuv', i })) };
+    if (marques.length || exacts.length) return { ...res, etat: 'choix', choix: avecExacts(marques.slice(0, 4).map(i => ({ t: 'cuv', i })), 4), proches: !marques.length };
     return res;
+  }
+  // produits Open Food Facts (odbl.js) : deux mots propres au moins de leur nom ou de leur marque lus, et 60 % des mots propres du nom ; liste seulement
+  let OFFM = null; const MENTIONS_OFF = new Set('qualite superieure delimite delimitee produit france blanc rouge rose vin vins'.split(' '));   // « Vin de qualité supérieure » n'est pas un nom
+  function produitsLus(A) {
+    if (typeof CAT_OFF === 'undefined' || !CAT_OFF.length) return [];
+    const propre = m => m.length >= 5 && !VIDES.has(m) && !GENERIQUES.has(m) && !CEPM.has(m) && !A.motsApp.has(m) && !MENTIONS_OFF.has(m) && !/^\d+$/.test(m);
+    if (!OFFM || OFFM.n !== CAT_OFF.length) { OFFM = new Map(); OFFM.n = CAT_OFF.length;
+      CAT_OFF.forEach((o, i) => new Set(nrm(o[1] + ' ' + o[2]).split(' ')).forEach(m => { if (m.length >= 5) (OFFM.get(m) || OFFM.set(m, []).get(m)).push(i); })); }
+    const vus = new Map();
+    for (const m of A.L.pos.keys()) { const is = OFFM.get(m); if (!is || is.length > 40 || !propre(m)) continue; for (const i of is) vus.set(i, (vus.get(i) || 0) + 1); }
+    return [...vus].filter(([i, n]) => { if (n < 2) return false; const t = [...new Set(nrm(CAT_OFF[i][1]).split(' '))].filter(propre); return !t.length || t.filter(A.lu).length >= 0.6 * t.length; })
+      .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i]) => ({ t: 'off', i }));
   }
   let VCUV = null, APPMOTS = null;
   function cuveesParMarque(A) {   // index paresseux des mots propres aux noms de cuvées (hors appellations, cépages, mots génériques)
@@ -4332,6 +4351,7 @@ if (document.getElementById('etqIn')) (() => {
     c.getContext('2d').drawImage(img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height); photoTmp = c.toDataURL('image/jpeg', .7); montrerPhoto();
   }
   function element(x) {   // même forme que les résultats de la recherche du catalogue (rCatalogue)
+    if (x.t === 'off') { const o = CAT_OFF[x.i]; return { t: 'off', o, lib: o[2] && !ETQ.nrm(o[1]).includes(ETQ.nrm(o[2])) ? o[2] + ' — ' + o[1] : o[1], sous: [o[4], COULEURS[o[3]] || ''].filter(Boolean).join(' · '), src: 'Produit · Open Food Facts', coul: o[3] }; }
     if (x.t === 'cuv') { const c = cuvee(x.i);
       return { t: 'cuv', c, lib: c.nom === c.dom ? c.dom : c.dom + ' — ' + c.nom, src: 'Cuvée · ' + (c.src || 'X-Wines'), coul: c.coul,
         sous: [c.app || c.reg, c.pays !== 'FR' ? PAYS(c.pays) : '', c.cep.slice(0, 4).join(', ')].filter(Boolean).join(' · ') }; }
@@ -4396,7 +4416,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-24 10:35";
+window.CAVE_VERSION = "b\u00eata 2026-12-24 10:47";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
