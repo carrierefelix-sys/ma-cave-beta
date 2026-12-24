@@ -4266,6 +4266,7 @@ var OCRP = (() => {
     const hist = new Map(), cx = (tx1 - tx0) / 5, cy = (ty1 - ty0) / 5;
     for (let y = Math.round(ty0 + cy); y <= ty1 - cy; y++) for (let x = Math.round(tx0 + cx); x <= tx1 - cx; x++) { const i = 4 * (y * w + x), cl = (d[i] >> 5) << 6 | (d[i + 1] >> 5) << 3 | d[i + 2] >> 5; hist.set(cl, (hist.get(cl) || 0) + 1); }
     const [mode] = [...hist].sort((a, b) => b[1] - a[1])[0], P = [(mode >> 6) * 32 + 16, (mode >> 3 & 7) * 32 + 16, (mode & 7) * 32 + 16];
+    if (P[0] + P[1] + P[2] < 240) return null;   // étiquette sombre : trop proche du verre pour être détourée
     // suivi, rangée par rangée (colonne par colonne), depuis le bord du texte : on avance tant que le pixel est du papier, ou change peu du précédent
     // sans trop s'assombrir (l'ombre du cylindre) ; on s'arrête au premier saut (bord du papier, verre, lettre). 6 px de lettre tolérés au départ.
     const ec = (j, r, v, b) => Math.max(Math.abs(d[4 * j] - r), Math.abs(d[4 * j + 1] - v), Math.abs(d[4 * j + 2] - b)), lu = j => d[4 * j] + d[4 * j + 1] + d[4 * j + 2], LP = P[0] + P[1] + P[2];
@@ -4323,7 +4324,7 @@ if (document.getElementById('etqIn')) (() => {
   const chargerOrt = () => ortCharge ??= new Promise((ok, ko) => { const s = document.createElement('script'); s.src = DOSSIER + 'ort.wasm.min.js';
     s.onload = ok; s.onerror = () => { ortCharge = null; ko(new Error('moteur de lecture absent')); }; document.head.appendChild(s); });
   function photoDuVin(img, r) {   // même réduction que le champ « Photo de l'étiquette » : 480 px, JPEG 0,7 ; r = cadre de l'étiquette (sinon toute la photo)
-    r ||= { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+    r ||= { x: 0, y: 0, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };   // img : la photo, ou l'étiquette découpée (canvas)
     const k = Math.min(1, 480 / Math.max(r.w, r.h)), c = document.createElement('canvas');
     c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
     c.getContext('2d').drawImage(img, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height); photoTmp = c.toDataURL('image/jpeg', .7); montrerPhoto();
@@ -4363,7 +4364,7 @@ if (document.getElementById('etqIn')) (() => {
       await new Promise(r => setTimeout(r, 30));   // laisser s'afficher le message avant le calcul
       await chargerOrt(); await OCRP.init(DOSSIER);
       texte = await OCRP.lire(img);
-      if (OCRP.cadre()) photoDuVin(img, OCRP.cadre());   // la photo du vin devient l'étiquette recadrée (bouteille 3D, fiche)
+      if (OCRP.etiquette()) photoDuVin(OCRP.etiquette()); else if (OCRP.cadre()) photoDuVin(img, OCRP.cadre());   // la photo du vin devient l'étiquette seule (bouteille 3D, fiche), sinon le cadre des lignes lues
       URL.revokeObjectURL(img.src);
     } catch (err) {
       console.error(err);
@@ -4393,7 +4394,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-24 10:27";
+window.CAVE_VERSION = "b\u00eata 2026-12-24 10:29";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
