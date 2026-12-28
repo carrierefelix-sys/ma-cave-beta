@@ -185,7 +185,10 @@ addEventListener('error', function (e) { var t = e.target;
   body.implant .consult-only, body:not(.implant) .cfg-only { display: none !important; }
   body.implant #v-cave .sol, body.implant .v3 canvas { outline: 2px dashed #c9a227; outline-offset: -2px; }
   #btnReglages { order: 9; display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); padding: 6px; }
-  #btnReglages svg { width: 22px; height: 22px; }
+  #btnReglages svg, #btnPick svg { width: 22px; height: 22px; }
+  #btnPick { order: 8; position: relative; border: 0; background: none; color: var(--muted); padding: 6px; }
+  #btnPick .badge { position: absolute; top: 0; right: -2px; }
+  body.vue-pick #btnPick { color: var(--accent); }
   #btnReglages:hover, body.implant #btnReglages, body.vue-data #btnReglages { color: var(--accent); }
   header { position: relative; }
   #menuReglages { position: absolute; right: 12px; top: calc(100% - 4px); z-index: 45; display: flex; flex-direction: column; min-width: 230px; background: var(--card);
@@ -202,7 +205,7 @@ addEventListener('error', function (e) { var t = e.target;
   body.version-famille .que-famille { display: block !important; }
   label.btn { font-variant: normal; text-transform: none; letter-spacing: normal; font-size: inherit; display: inline-flex; align-items: center; }   /* « Importer JSON/CSV » : même style que les boutons */
   #btnReglages span { display: none; }   /* icône seule (infobulle « Construction de la cave ») : avec le libellé, l'en-tête passait sur deux lignes */
-  @media (max-width: 640px) { header h1 { margin-right: auto; } }
+  @media (max-width: 640px) { header h1 { margin-right: auto; } header { gap: 6px; } #btnReglages, #btnPick { padding: 6px 4px; } }   /* téléphone : logo, compte, prélèvement et roue sur une ligne */
   .resume-ray { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
   .resume-ray .barre { flex: 1; height: 6px; border-radius: 3px; background: #eee3e6; overflow: hidden; }
   .resume-ray .barre i { display: block; height: 100%; background: var(--accent); }
@@ -252,7 +255,8 @@ addEventListener('error', function (e) { var t = e.target;
   nav button { color: var(--muted); opacity: 1; border-radius: 0; letter-spacing: .02em; }
   nav button.on, nav button:hover { background: none; color: var(--accent); box-shadow: inset 0 -1.5px 0 var(--accent); }
   nav .badge { background: var(--accent); color: #fff; }
-  .nav-ajout, .nav-plus { display: none; }
+  .nav-ajout, .tel-seul { display: none; }
+  header h1 { cursor: pointer; }
   h2, h3, .f-titre h2, dialog h2 { font-family: var(--serif); font-weight: 500; letter-spacing: .01em; }
   h2 { font-size: 21px; } h3 { font-size: 17px; }
   .card, table, .f-bloc, .f-chiffres div, .sol { background: var(--card); border: .5px solid var(--line); border-radius: 2px; box-shadow: inset 0 0 0 3px var(--card), inset 0 0 0 3.5px #ece1cf; }
@@ -333,22 +337,18 @@ addEventListener('error', function (e) { var t = e.target;
     nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; flex-wrap: wrap; gap: 0; align-items: flex-end; justify-content: space-around;
           background: rgba(244,237,225,.97); border-top: .5px solid var(--or2); padding: 4px 6px calc(6px + env(safe-area-inset-bottom)); backdrop-filter: blur(12px); }
     nav button { display: none; box-shadow: none !important; }
-    nav button[data-v=cave], nav button[data-v=vins], nav button[data-v=accords], .nav-plus { display: flex; order: 2; flex-direction: column; align-items: center; gap: 3px; width: 20%; padding: 6px 0; font-size: 11px; font-variant: small-caps; text-transform: lowercase; letter-spacing: .1em; }
-    nav button[data-v=cave] { order: 1; } nav button[data-v=vins] { order: 2; } .nav-ajout { order: 3; } nav button[data-v=accords] { order: 4; } .nav-plus { order: 5; }
-    nav button[data-v=cave]::before, nav button[data-v=vins]::before, nav button[data-v=accords]::before, .nav-plus::before { content: ""; width: 24px; height: 24px; background: currentColor;
+    nav button[data-v=dash], nav button[data-v=cave], nav button[data-v=vins], nav button[data-v=accords] { display: flex; order: 2; flex-direction: column; align-items: center; gap: 3px; width: 20%; padding: 6px 0; font-size: 11px; font-variant: small-caps; text-transform: lowercase; letter-spacing: .1em; }
+    nav button[data-v=dash] { order: 1; font-size: 0; } nav button[data-v=dash]::after { content: "Accueil"; font-size: 11px; } nav button[data-v=cave] { order: 2; } .nav-ajout { order: 3; } nav button[data-v=vins] { order: 4; } nav button[data-v=accords] { order: 5; }
+    nav button[data-v=dash]::before, nav button[data-v=cave]::before, nav button[data-v=vins]::before, nav button[data-v=accords]::before { content: ""; width: 24px; height: 24px; background: currentColor;
           -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
     nav button[data-v=cave] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath d='M3 21V10a9 9 0 0 1 18 0v11'/%3E%3Cpath d='M7 21v-9h10v9M7 15h10M7 18h10'/%3E%3C/svg%3E"); }
     nav button[data-v=vins] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath d='M10 2.5h4v5.5c0 1.2 3.5 2.2 3.5 5.5v8h-11v-8c0-3.3 3.5-4.3 3.5-5.5z'/%3E%3Cpath d='M6.5 14.5h11'/%3E%3C/svg%3E"); }
     nav button[data-v=accords] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath d='M7 3v7a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17 3c-2.2 2.4-2.2 7.6 0 9.5V21'/%3E%3C/svg%3E"); }
-    .nav-plus { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.4'%3E%3Ccircle cx='12' cy='12' r='8.5'/%3E%3Ccircle cx='8' cy='12' r='.6'/%3E%3Ccircle cx='12' cy='12' r='.6'/%3E%3Ccircle cx='16' cy='12' r='.6'/%3E%3C/svg%3E"); border: 0; }
+    nav button[data-v=dash] { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.4'%3E%3Cpath d='M3.5 11L12 3.5l8.5 7.5'/%3E%3Cpath d='M5.5 9.5V20.5h13V9.5M10 20.5v-6h4v6'/%3E%3C/svg%3E"); }
+    .tel-seul { display: revert; }
     nav button.on { color: var(--accent); }
     .nav-ajout { display: block; width: 20%; border: 0; background: none; padding: 0; height: 52px; }
     .nav-ajout svg { width: 60px; height: 60px; margin-top: -22px; filter: drop-shadow(0 6px 10px rgba(109,26,52,.35)); }
-    /* « Plus » : les autres onglets s'ouvrent en grille au-dessus de la barre */
-    nav.ouvert { box-shadow: 0 -20px 40px rgba(40,20,10,.25); }
-    nav.ouvert button[data-v] { display: flex; }
-    nav.ouvert button[data-v]:not([data-v=cave]):not([data-v=vins]):not([data-v=accords]) { order: 0; width: 25%; align-self: stretch; align-items: center; justify-content: center; padding: 14px 2px; font-size: 14px; text-align: center; border-bottom: .5px solid var(--line); }
-    nav.ouvert .nav-plus { color: var(--accent); }
     /* listes en cartes : une étiquette par ligne au lieu d'un tableau trop large */
     #liste table, #reco table, #histo table { border: 0; background: none; box-shadow: none; }
     #liste thead, #reco thead, #histo thead { display: none; }
@@ -549,9 +549,6 @@ addEventListener('error', function (e) { var t = e.target;
     /* sous la barre flottante, un voile : le contenu ne réapparaît pas entre la barre et le bas de l'écran (hors 3D plein écran) */
     body:not(.cave3d)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(96px + env(safe-area-inset-bottom)); z-index: 39; pointer-events: none;
       background: linear-gradient(to bottom, rgba(20,13,12,0), rgba(20,13,12,.96) 45%); }
-    nav.ouvert { box-shadow: 0 -10px 50px rgba(0,0,0,.6); }
-    nav.ouvert button[data-v]:not([data-v=cave]):not([data-v=vins]):not([data-v=accords]) { color: var(--ink); border-bottom-color: var(--line); }
-    nav.ouvert .nav-plus { color: var(--or); }
     .nav-ajout svg { filter: drop-shadow(0 8px 14px rgba(0,0,0,.6)); }
     body.cave3d .v3-bulle { bottom: calc(96px + env(safe-area-inset-bottom)); }
     body.cave3d.feuille-infos #caveCote, body.cave3d.feuille-ranger #caveCote { bottom: calc(86px + env(safe-area-inset-bottom)); border-top-color: var(--verre-haut); }
@@ -638,10 +635,10 @@ addEventListener('error', function (e) { var t = e.target;
     <button data-v="accords">Accords</button>
     <button data-v="histo">Historique</button>
     <button data-a="ajout" class="nav-ajout" aria-label="Ajouter un vin"><svg viewBox="0 0 58 58" aria-hidden="true"><path d="M57.8 29L54.5 34.8L53.9 41L51.5 47L46.2 50.6L40.4 52.6L35.4 57.1L29 55.2L22.9 55.9L16.5 54.9L11.8 50.6L8.5 45.3L3.1 41.5L3.5 34.8L1.4 29L.9 22.6L4.1 17L8.5 12.7L11 6.5L17.6 5.4L22.9 2.1L29 .2L35.1 2.1L40.4 5.4L47 6.5L49.5 12.7L53.9 17L57.1 22.6Z" fill="#7a1f3d" stroke="#7a1f3d" stroke-width="2.5" stroke-linejoin="round"/><circle cx="29" cy="29" r="19" fill="none" stroke="#5c142c" stroke-width="1.2"/><circle cx="29" cy="29" r="16.5" fill="none" stroke="#9a3b5a" stroke-width=".6"/><path d="M29 20v18M20 29h18" stroke="#f1d9c4" stroke-width="2.4" stroke-linecap="round"/></svg></button>
-    <button data-a="plus" class="nav-plus">Plus</button>
   </nav>
+  <button id="btnPick" class="tel-seul" type="button" data-aller="pick" aria-label="Prélèvement"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3.5 9.5h17l-1.8 10h-13.4z"/><path d="M8 9.5l3-5M16 9.5l-3-5M9 13v3.5M12 13v3.5M15 13v3.5"/></svg><span class="badge badge-pick" hidden></span></button>
   <button id="btnReglages" type="button" title="Réglages" aria-label="Réglages" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Réglages</span></button>
-  <div id="menuReglages" hidden><button data-r="implant">Construction de la cave</button><button data-r="data" class="sauf-famille">Données et sauvegarde</button><button data-r="data" class="que-famille">À propos et sources</button></div>
+  <div id="menuReglages" hidden><button data-r="inv" class="tel-seul">Inventaire</button><button data-r="implant">Construction de la cave</button><button data-r="data" class="sauf-famille">Données et sauvegarde</button><button data-r="data" class="que-famille">À propos et sources</button></div>
 </header>
 
 <main>
@@ -669,6 +666,7 @@ addEventListener('error', function (e) { var t = e.target;
   <section id="v-vins">
     <div class="row" style="margin-bottom:12px">
       <button class="primary" id="btnAjout">+ Ajouter un vin</button>
+      <button class="tel-seul" data-aller="histo">Historique</button>
       <input id="q" placeholder="Rechercher (nom, domaine, appellation, cépage…)" style="max-width:320px">
       <select id="fCouleur" style="max-width:160px"><option value="">Toutes couleurs</option></select>
       <select id="fPhase" style="max-width:160px"><option value="">Toutes phases</option></select>
@@ -746,6 +744,7 @@ addEventListener('error', function (e) { var t = e.target;
   <!-- HISTORIQUE -->
   <section id="v-histo">
     <div class="row" style="margin-bottom:12px">
+      <button class="tel-seul" data-aller="vins">← Mes vins</button>
       <select id="hType" style="max-width:220px"><option value="">Tous les mouvements</option><option value="sortie">Sorties et dégustations</option><option value="entree">Entrées</option></select>
     </div>
     <div id="histo"></div>
@@ -1275,16 +1274,16 @@ function noteMoy(v) { const n = degustations(v).map(m => m.note).filter(x => x !
 
 /* ---------- navigation ---------- */
 $('#nav').onclick = e => { const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.a === 'plus') return $('#nav').classList.toggle('ouvert');   // iPhone : les onglets secondaires s'ouvrent au-dessus de la barre
-  $('#nav').classList.remove('ouvert');
   if (b.dataset.a === 'ajout') return $('#btnAjout').click();
   aller(b.dataset.v); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-aller]'); if (b) aller(b.dataset.aller); });
+$('header h1').onclick = () => aller('dash');   // le titre ramène à l'accueil
 function aller(v) {
   vue = v; document.body.classList.remove('cave3d', 'feuille-infos', 'feuille-ranger');   // rCave les remet si besoin
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'implant' || v === 'cave') { const ch = modeImplant !== (v === 'implant'); modeImplant = v === 'implant'; document.body.classList.toggle('implant', modeImplant);
     if (ch) { compSel = null; deplacement = null; if (typeof terminerAnim3D === 'function' && typeof G3 !== 'undefined' && G3.el) terminerAnim3D(); } }
-  document.body.classList.toggle('vue-data', v === 'data');   // roue crantée en couleur quand on est dans un de ses écrans
+  document.body.classList.toggle('vue-data', v === 'data' || v === 'inv'); document.body.classList.toggle('vue-pick', v === 'pick');   // roue crantée en couleur quand on est dans un de ses écrans
   document.querySelectorAll('main > section').forEach(s => s.classList.toggle('on', s.id === 'v-' + (v === 'implant' ? 'cave' : v)));
   rendre();
 }
@@ -1306,7 +1305,7 @@ function reprendreEcran(o) {
   if (o.fiche && vinById(o.fiche)) voirFiche(o.fiche);
 }
 function rendre() { ({ dash: rDash, vins: rVins, cave: rCave, implant: rCave, pick: rPick, inv: rInv, accords: rAccords, histo: rHisto, data: rData })[vue](); }
-function majBadge() { const n = etat.prelevement.reduce((s, x) => s + x.qte, 0); $('#badgePick').hidden = !n; $('#badgePick').textContent = n; }
+function majBadge() { const n = etat.prelevement.reduce((s, x) => s + x.qte, 0); document.querySelectorAll('.badge-pick, #badgePick').forEach(b => { b.hidden = !n; b.textContent = n; }); }
 
 /* ---------- relevé des prix à la demande (Félix, 20/12/2026 : « je veux un bouton qui lance un scan des prix ») ----------
    supports.js fournit window.demanderReleve() (promesse) et window.RELEVE = { demande, prise, fait, bilan } (dates ISO), et appelle window.majReleve() */
@@ -2317,6 +2316,18 @@ function panneauRayon(el) {
     sauver(); rCave();
   };
 }
+// corriger la case choisie d'un cran (Félix, 28/12/2026 : sur téléphone les cases sont petites sous le doigt) ; niveau +1 = au-dessus, colonne -1 = à gauche sur les deux faces
+function pasCase(r, face, col, niv) {
+  const b = (t, dc, dn, nom) => { const ok = col + dc >= 1 && col + dc <= r.colonnes && niv + dn >= 1 && niv + dn <= r.niveaux;
+    return `<button class="small" data-pas="${dc},${dn}" ${ok ? '' : 'disabled'} aria-label="${nom}">${t}</button>`; };
+  return `<div class="case-pas" role="group" aria-label="Corriger la case">${b('◀', -1, 0, 'Case à gauche')}${b('▲', 0, 1, 'Case au-dessus')}${b('▼', 0, -1, 'Case en dessous')}${b('▶', 1, 0, 'Case à droite')}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-pas]'); if (!b || !compSel) return;
+  const [dc, dn] = b.dataset.pas.split(',').map(Number); compSel = { ...compSel, col: compSel.col + dc, niv: compSel.niv + dn };
+  if (typeof G3 !== 'undefined' && G3.el) { if (G3.anim) terminerAnim3D(); if (deuxTemps()) G3.sansCamera = true; }   // la caméra ne bouge pas : seule la case surlignée change
+  rCave();
+});
 function panneauCase(el, occ) {
   panneauCase0(el, occ);
   const det = [...el.querySelectorAll('details')].find(d => d.querySelector('#cfgCase'));
@@ -2386,7 +2397,7 @@ function panneauCase0(el, occ) {
   const r = rayById(rayOuvert), { face, col, niv } = compSel, cfg = cfgCase(r, face, col, niv), cap = capa(cfg);
   if (cfg.type === 'couverte') {   // place prise par une caisse posée : on renvoie à la caisse
     const c = rayById(cfg.par);
-    el.innerHTML = `<h3><span class="code" style="font-size:15px">${esc(codeCase(r, face, col, niv))}</span></h3><p class="hint">Place prise par la caisse ${esc(c.code)}${texteCouv(c)}.<br><button class="small primary" id="voirCaisse">Caisse ${esc(c.code)}</button></p>`;
+    el.innerHTML = `<h3><span class="code" style="font-size:15px">${esc(codeCase(r, face, col, niv))}</span></h3><p class="hint">Place prise par la caisse ${esc(c.code)}${texteCouv(c)}.<br><button class="small primary" id="voirCaisse">Caisse ${esc(c.code)}</button></p>${pasCase(r, face, col, niv)}`;
     $('#voirCaisse').onclick = () => { rayOuvert = null; compSel = null; raySel = c.id; rCave(); };
     return;
   }
@@ -2417,7 +2428,7 @@ function panneauCase0(el, occ) {
         <div class="row" style="gap:6px">${Object.entries(CAISSES).map(([k, f]) => `<button class="small" data-caisse="${k}">📦 ${f.nom}</button>`).join('')}</div>` : ''}</details>`;
   if (!document.body.classList.contains('implant')) {   // Ma cave (Félix, 20/12/2026 : « simple, clair, précis, pas de blabla ») : l'adresse, ce qu'il y a dedans, les gestes
     const nb = cont.length, plusieurs = cap > 1;
-    h = `<div class="case-tete"><span class="code">${esc(codeCase(r, face, col, niv))}</span><span>${nb ? (plusieurs ? `${nb} / ${cap} bouteilles` : '1 bouteille') :plusieurs ? 'Vide · ' + cap + ' places' : 'Vide'}</span></div>`;
+    h = `<div class="case-tete"><span class="code">${esc(codeCase(r, face, col, niv))}</span><span>${nb ? (plusieurs ? `${nb} / ${cap} bouteilles` : '1 bouteille') :plusieurs ? 'Vide · ' + cap + ' places' : 'Vide'}</span></div>${pasCase(r, face, col, niv)}`;
     if (deplacement) h += `<p><button class="primary" id="deposer" ${lib.length ? '' : 'disabled'}>Déposer ici</button> ${lib.length ? '' : '<span class="muted">case pleine</span>'}</p>`;
     h += Object.entries(grp).map(([id, ps]) => { const v = vinById(id), pl = cfg.type !== 'casier' ? ps.map(p => libPos(cfg, p.pos)).filter(Boolean).join(', ') : '';
       return `<div class="case-vin"><div class="res-titre">${dot(v.couleur)}${lienVin(v)}${ps.length > 1 ? '<span>&nbsp;×' + ps.length + '</span>' : ''}</div>${pl ? `<span class="muted">${esc(pl)}</span>` : ''}
@@ -3126,7 +3137,7 @@ function construire3D() {
     if (g.st === 'frigo') { const l = new T.PointLight(0xfff0dc, .7, 1.6, 2); l.position.copy(new T.Vector3(0, g.H - g.top - .08, g.D / 2 - .1).applyMatrix4(M)); rg.add(l); }   // éclairage intérieur
     for (const { face, col, niv } of casesDe(r)) {
       const cfg = cfgCase(r, face, col, niv), k = ck(r.id, face, col, niv), cont = occ.get(k) || [], n = g.n(face);
-      cells.push({ m: mloc(M, g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face) - n * g.dF / 2, g.cw * .98, g.ch * .98, g.dF), r, face, col, niv, k });
+      cells.push({ m: mloc(M, g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face) - n * g.dF / 2, g.cw * .98, g.ch * .98, g.dF), av: new T.Vector3(g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face)).applyMatrix4(M), r, face, col, niv, k });   // av : centre de l'ouverture (face avant)
       if (g.st === 'bois' || g.st === 'pierre') {   // casiers fermés au fond : l'intérieur de la case s'assombrit vers le fond
         const t = g.st === 'pierre' ? .05 : .018, prof = g.dF - (r.faces > 1 ? .008 : .015);
         fonds.push({ m: mloc(M, g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face) - n * prof / 2, g.cw - t * 1.05, g.ch - t * 1.05, prof, 0, n < 0 ? Math.PI : 0) });
@@ -3192,9 +3203,10 @@ function masquerObstacles() {   // cache les rayonnages placés entre la caméra
   G3.cam.updateMatrixWorld();
   const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(G3.cam.projectionMatrix, G3.cam.matrixWorldInverse));
   const cp = G3.cam.position, t = ctl.target, dist = cp.distanceTo(t), ray = new THREE.Ray(cp.clone(), t.clone().sub(cp).normalize()), pt = new THREE.Vector3();
+  const ob = rayOuvert && (G3.rays || []).find(x => x.r.id === rayOuvert), vise = ob && ob.box.distanceToPoint(t) < 1;   // la caméra ne vise pas le rayonnage ouvert (toucher sur téléphone) : rien ne disparaît
   for (const x of G3.rays || []) {
     let vis = true;
-    if (rayOuvert && x.r.id !== rayOuvert && !x.box.containsPoint(t)) { const h = ray.intersectBox(x.box, pt); if ((h && cp.distanceTo(pt) < dist - .1) || (fr.intersectsBox(x.box) && x.box.distanceToPoint(cp) < dist * .8)) vis = false; }
+    if (vise && x.r.id !== rayOuvert && !x.box.containsPoint(t)) { const h = ray.intersectBox(x.box, pt); if ((h && cp.distanceTo(pt) < dist - .1) || (fr.intersectsBox(x.box) && x.box.distanceToPoint(cp) < dist * .8)) vis = false; }
     x.grp.visible = vis;
   }
 }
@@ -3204,9 +3216,21 @@ function masquer3D(p, cache) {
   for (const im of [b.mV, b.mC, b.mE]) { if (!im) continue; im.setMatrixAt(b.i, cache ? m : im === b.mE ? b.me : b.m); im.instanceMatrix.needsUpdate = true; }
   G3.sale = true; G3.ombres = true;
 }
+function texAnneau() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+  x.lineWidth = 16; x.strokeStyle = 'rgba(0,0,0,.6)'; x.beginPath(); x.arc(64, 64, 50, 0, 7); x.stroke();
+  x.lineWidth = 10; x.strokeStyle = '#ffd54a'; x.beginPath(); x.arc(64, 64, 50, 0, 7); x.stroke();
+  const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
+}
+function tailleAnneau() {   // diamètre à l'écran : 40 px, ou un peu plus que la case quand on est près ; caché au-delà de 90 px (la case surlignée se voit seule)
+  const a = G3.anneau; if (!a) return;
+  const h = G3.ren.domElement.clientHeight || 1, k = 2 * Math.tan(G3.cam.fov * Math.PI / 360) / h, d = G3.cam.position.distanceTo(a.position);
+  const px = Math.max(geoRay(a.userData.cel.r).cw, geoRay(a.userData.cel.r).ch) / (d * k) * 1.5;
+  a.visible = px < 90; a.scale.setScalar(Math.max(40, px) * k);
+}
 function surligner3D(rech) {
   for (const x of G3.rays) if (x.lab) x.lab.visible = x.r.id !== rayOuvert;   // l'étiquette du rayonnage ouvert masquerait la vue
-  const T = THREE; vider3D(G3.surl);
+  const T = THREE; vider3D(G3.surl); G3.anneau = null;
   const grp = G3.surl = new T.Group(); G3.scene.add(grp);
   const trouve = rech ? G3.cellules.filter(c => rech.cases.has(c.k)) : [];
   if (trouve.length) { const im = new T.InstancedMesh(G3.geo.boite, G3.mat.trouve, trouve.length); trouve.forEach((c, i) => im.setMatrixAt(i, c.m)); grp.add(im); }
@@ -3214,7 +3238,10 @@ function surligner3D(rech) {
   if (!r || r.salle !== salleSel) return;
   if (compSel) {
     const c = G3.cellules.find(c => c.r === r && c.face === compSel.face && c.col === compSel.col && c.niv === compSel.niv);
-    if (c) { const l = new T.LineSegments(G3.geo.aretes, G3.mat.choixTrait); l.applyMatrix4(c.m); grp.add(l); const b = new T.Mesh(G3.geo.boite, G3.mat.choix); b.applyMatrix4(c.m); grp.add(b); }
+    if (c) { const l = new T.LineSegments(G3.geo.aretes, G3.mat.choixTrait); l.applyMatrix4(c.m); grp.add(l); const b = new T.Mesh(G3.geo.boite, G3.mat.choix); b.applyMatrix4(c.m); grp.add(b);
+      // anneau de taille fixe à l'écran (Félix, 28/12/2026 : surligner nettement) : vue de loin, la case ne fait que quelques pixels
+      const a = G3.anneau = new T.Sprite(G3.mat.anneau || (G3.mat.anneau = new T.SpriteMaterial({ map: texAnneau(), sizeAttenuation: false, depthTest: false, transparent: true, toneMapped: false })));
+      a.position.copy(c.av); a.renderOrder = 10; a.userData.cel = c; a.userData.partage = true; grp.add(a); tailleAnneau(); }
   }
   // repères des colonnes et des niveaux de la face ouverte
   const s = etat.salles.find(x => x.id === r.salle), g = geoRay(r), M = matRay(r, s), n = g.n(faceSel), h = Math.min(.07, g.cw * .45);
@@ -3252,17 +3279,6 @@ function viserRayon(r, face, instant) {
   viser(new T.Vector3(0, yc, g.fz(face)).applyMatrix4(M), V / (2 * Math.tan(f / 2)) + .15, Math.atan2(dir.x, dir.z), 1.45, instant);
 }
 const deuxTemps = () => matchMedia('(max-width: 640px)').matches && !document.body.classList.contains('implant');
-function viserColonne(r, face, col, dir, instant) {   // la colonne entière, de haut en bas, face à elle
-  const ps = G3.cellules.filter(c => c.r === r && c.face === face && c.col === col).map(c => new THREE.Vector3().setFromMatrixPosition(c.m));
-  if (!ps.length) return viserRayon(r, face, instant);
-  const y = ps.map(p => p.y), h = Math.max(...y) - Math.min(...y) + geoRay(r).ch + .25;
-  const centre = ps.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(ps.length);
-  // sur téléphone, le haut (pièce, recherche, titre, icônes) et le bas (onglets) couvrent la 3D : la colonne tient dans la bande libre mesurée (zoneLibre3D)
-  const z = zoneLibre3D(), u = Math.max(.35, z.bas - z.haut), V = h * 1.04 / u;
-  const f = G3.cam.fov * Math.PI / 180, d = Math.max(.9, V / (2 * Math.tan(f / 2)));
-  centre.y += ((z.haut + z.bas) / 2 - .5) * V;
-  viser(centre, d, Math.atan2(dir.x, dir.z), 1.5, instant);
-}
 function placerCamera() {
   const { target: t, r, th, ph } = ctl;
   G3.cam.position.set(t.x + r * Math.sin(ph) * Math.sin(th), t.y + r * Math.cos(ph), t.z + r * Math.sin(ph) * Math.cos(th));
@@ -3283,7 +3299,7 @@ function boucle3D(now) {
   if (G3.ombres) { G3.ren.shadowMap.needsUpdate = true; G3.ombres = false; actif = true; }
   if (!actif) return;
   if (G3.reperes) G3.reperes.visible = !(G3.anim && G3.anim.obj);
-  placerCamera(); masquerObstacles(); G3.ren.render(G3.scene, G3.cam);
+  placerCamera(); masquerObstacles(); tailleAnneau(); G3.ren.render(G3.scene, G3.cam);
 }
 function deplacer3D(dx, dy) {   // translation de la cible, parallèle au sol
   const k = ctl.r * .0016, droite = new THREE.Vector3().setFromMatrixColumn(G3.cam.matrix, 0), avant = new THREE.Vector3(Math.sin(ctl.th), 0, Math.cos(ctl.th));
@@ -3326,15 +3342,14 @@ function evenements3D() {
 function cliquer3D(e) {
   const T = THREE, rect = G3.ren.domElement.getBoundingClientRect();
   G3.ray.setFromCamera(new T.Vector2((e.clientX - rect.left) / rect.width * 2 - 1, -(e.clientY - rect.top) / rect.height * 2 + 1), G3.cam);
-  const hit = G3.ray.intersectObjects((G3.rays || []).filter(x => x.grp.visible && x.cellMesh).map(x => x.cellMesh))[0];
-  if (!hit) { if (G3.anim) remettre3D(); return; }
-  const c = hit.object.userData.cells[hit.instanceId];
-  // téléphone, en deux temps (Félix, 20/12/2026) : le premier toucher cadre la colonne entière sans rien choisir, le second choisit dans la colonne cadrée
-  const C = G3.colonne;
-  if (deuxTemps() && !(C && C.ray === c.r.id && C.face === c.face && C.col === c.col)) {
-    if (G3.anim) remettre3D();
-    G3.colonne = { ray: c.r.id, face: c.face, col: c.col }; rayOuvert = c.r.id; raySel = c.r.id; faceSel = c.face; compSel = null; rCave(); return;
-  }
+  // vue de biais, le rayon traverse d'abord la case voisine : parmi les cases traversées du même rayonnage et de la même face, celle dont l'ouverture est la plus près du doigt
+  const hits = G3.ray.intersectObjects((G3.rays || []).filter(x => x.grp.visible && x.cellMesh).map(x => x.cellMesh)).slice(0, 12).map(h => h.object.userData.cells[h.instanceId]);
+  const hit = hits[0] && hits.filter(x => x.r === hits[0].r && x.face === hits[0].face).reduce((a, x) => ecart(x, e) < ecart(a, e) ? x : a);
+  // téléphone (Félix, 28/12/2026 : « je veux qu'on puisse sélectionner en direct la case que je veux ») : un toucher choisit tout de suite la case, ou la plus proche
+  // à moins de 36 px quand le doigt tombe à côté, et ne déplace jamais la caméra ; la feuille du bas corrige d'une case (pasCase)
+  const c = hit || caseProche(e.clientX, e.clientY, 36);
+  if (deuxTemps()) G3.sansCamera = true;
+  if (!c) { if (G3.anim) remettre3D(); return; }
   // la bouteille visée : la plus proche du rayon, mesurée sur son axe
   let best = null, bd = Infinity;
   for (const b of G3.parCase.get(c.k) || []) {
@@ -3345,6 +3360,16 @@ function cliquer3D(e) {
   rayOuvert = c.r.id; raySel = c.r.id; faceSel = c.face; compSel = { face: c.face, col: c.col, niv: c.niv };
   if (ouvert && best && bd < RB * best.sc * 1.6) demarrerAnim3D(best); else if (G3.anim) remettre3D();
   rCave();
+}
+function ecart(c, e, rect = G3.ren.domElement.getBoundingClientRect()) {   // distance à l'écran (px) entre le doigt et l'ouverture de la case
+  const v = c.av.clone().project(G3.cam);
+  return v.z > 1 ? Infinity : Math.hypot((v.x + 1) / 2 * rect.width + rect.left - e.clientX, (1 - v.y) / 2 * rect.height + rect.top - e.clientY);
+}
+function caseProche(x, y, max) {   // la case dont l'ouverture, à l'écran, est la plus près du point (px), dans un rayonnage visible
+  const vis = new Set((G3.rays || []).filter(r => r.grp.visible).map(r => r.r)), e = { clientX: x, clientY: y }, rect = G3.ren.domElement.getBoundingClientRect();
+  let best = null, bd = max;
+  for (const c of G3.cellules || []) { if (!vis.has(c.r)) continue; const d = ecart(c, e, rect); if (d < bd) { bd = d; best = c; } }
+  return best;
 }
 function clicInterface3D(e) {
   const sup = e.target.closest('[data-amb-suppr]');
@@ -3402,7 +3427,7 @@ function demarrerAnim3D(b) {
   Object.assign(A, { phase: 'sortie', t0: performance.now(), d: mode === 'pivoter' ? 1150 : 600 });
   // téléphone : la bulle couvre le bas de l'écran, la caméra vise un peu sous la bouteille pour la montrer en entier au-dessus
   const vise = A.a.p.clone(); if (deuxTemps()) vise.y -= .055 * Math.max(1, b.sc * b.kl);
-  viser(vise, (mode === 'pivoter' ? .75 : 1.1) * Math.max(1, b.kl), ctl.th, mode === 'pivoter' ? 1.5 : 1.35);
+  if (!deuxTemps()) viser(vise, (mode === 'pivoter' ? .75 : 1.1) * Math.max(1, b.kl), ctl.th, mode === 'pivoter' ? 1.5 : 1.35);   // téléphone : un toucher ne déplace jamais la caméra (Félix, 28/12/2026)
 }
 function poseAnim(A, t) {
   const o = A.obj, de = A.de, a = A.a;
@@ -3430,7 +3455,7 @@ function remettre3D() {
   $('#v3bulle').hidden = true;
   if (!A.obj || A.phase === 'retour') return terminerAnim3D();
   A.phase = 'retour'; A.t0 = performance.now(); A.d = A.mode === 'pivoter' ? 900 : 450;
-  const ro = rayOuvert && rayById(rayOuvert); if (ro) viserRayon(ro, faceSel);
+  const ro = rayOuvert && rayById(rayOuvert); if (ro && !deuxTemps()) viserRayon(ro, faceSel);
   if (A.mode === 'pivoter') { A.a = { p: A.obj.position.clone(), q: A.obj.quaternion.clone(), s: A.obj.scale.x }; }
 }
 function terminerAnim3D() {
@@ -3457,17 +3482,15 @@ function r3d(occ, rech) {
   $('#v3titre').textContent = r ? `Rayonnage ${r.code}${r.faces > 1 ? ' · ' + nomCote(r, faceSel) : ''} · ${STYLES[r.style]?.nom || ''}` : etat.salles.find(s => s.id === salleSel).nom;
   $('#v3faces').innerHTML = r && r.faces > 1 ? ['A', 'B'].map(f => `<button class="small ${f === faceSel ? 'on' : ''}" data-v3face="${f}">${esc(nomCote(r, f))}</button>`).join(' ') : '';
   $('#v3anim').value = etat.reglages.anim;
-  // téléphone : la case choisie vient au centre, de près (Félix, 20/12/2026 : « on ne sait pas où on regarde »)
+  // téléphone : une case choisie ailleurs (recherche, liste…) vient au centre, de près ; une case touchée dans la 3D, non (G3.sansCamera : la caméra ne bouge jamais sur un toucher)
   const cel = r && compSel && deuxTemps() && G3.cellules.find(c => c.r === r && c.face === compSel.face && c.col === compSel.col && c.niv === compSel.niv);
-  if (cel) G3.colonne = { ray: r.id, face: faceSel, col: compSel.col };   // une case choisie (recherche, liste…) : sa colonne compte comme cadrée
-  const C = G3.colonne, col = r && !cel && C && C.ray === r.id && C.face === faceSel && deuxTemps() ? C.col : 0;
-  if (!col && !cel) G3.colonne = null;
-  const cle = r ? r.id + faceSel + (cel ? cel.k : col ? 'c' + col : '') : '';
-  if (cle !== G3.vise) { const premier = G3.vise == null; G3.vise = cle;
-    const dir = r && new THREE.Vector3(0, 0, geoRay(r).n(faceSel)).applyQuaternion(quatRay(r));
-    if (cel) { const p = new THREE.Vector3().setFromMatrixPosition(cel.m); viser(p, 1.1, Math.atan2(dir.x, dir.z), 1.5, premier); }
-    else if (col) viserColonne(r, faceSel, col, dir, premier);
-    else if (r) viserRayon(r, faceSel, premier); else vueEnsemble(premier); }
+  const cleR = r ? r.id + faceSel : '', dir = r && new THREE.Vector3(0, 0, geoRay(r).n(faceSel)).applyQuaternion(quatRay(r));
+  const viserCase = () => viser(new THREE.Vector3().setFromMatrixPosition(cel.m), 1.1, Math.atan2(dir.x, dir.z), 1.5, G3.vise == null);
+  if (G3.sansCamera) { G3.sansCamera = false; if (G3.vise == null) vueEnsemble(true); G3.vise = cleR; G3.viseCase = cel ? cel.k : null; }
+  else if (cleR !== G3.vise) { const premier = G3.vise == null; G3.vise = cleR; G3.viseCase = cel ? cel.k : null;
+    if (cel) viserCase(); else if (r) viserRayon(r, faceSel, premier); else vueEnsemble(premier); }
+  else if (cel && cel.k !== G3.viseCase) { G3.viseCase = cel.k; viserCase(); }
+  else if (!cel) G3.viseCase = null;
   G3.sale = true;
 }
 $('#modesCave').onclick = e => {
@@ -4416,7 +4439,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-24 12:37";
+window.CAVE_VERSION = "b\u00eata 2026-12-28 11:46";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -4707,6 +4730,11 @@ css.textContent = `
 document.head.appendChild(css);
 const pastille = Object.assign(document.createElement('button'), { id: 'synPastille', type: 'button', textContent: '…' });
 document.querySelector('header').appendChild(pastille);
+// entrée « Compte » du menu de la roue crantée (#menuReglages, onglets.py) : Félix, 28/12/2026, « pas de bouton pour me reconnecter dans les réglages »
+const menuCompte = Object.assign(document.createElement('button'), { id: 'synMenuCompte', type: 'button', textContent: 'Se connecter' });
+menuCompte.style.overflowWrap = 'anywhere';
+document.getElementById('menuReglages')?.appendChild(menuCompte);
+menuCompte.onclick = () => { document.getElementById('menuReglages').hidden = true; pastille.click(); };
 const voile = Object.assign(document.createElement('div'), { id: 'synVoile', textContent: 'Chargement de la cave…' });
 const dlg = document.createElement('dialog'); dlg.id = 'dlgCompte';
 document.body.appendChild(dlg);
@@ -4715,6 +4743,7 @@ let F, AP, db, auth, utilisateur = null, base = null, pret = false, etatSyn = { 
 const ecouteurs = [];
 
 function majPastille() {
+  menuCompte.textContent = !utilisateur ? '👤 Se connecter' : 'Compte : ' + (utilisateur.email || 'compte d\'essai') + (mesCaves.length > 1 ? ' · Mes caves' : '');
   if (!utilisateur) { pastille.textContent = '👤 Se connecter'; return; }
   const enLigne = navigator.onLine && !etatSyn.cache;
   pastille.textContent = (attenteCompte === 'demande' ? '⏳ Inscription en attente' : attenteCompte === 'confirmer' ? '✉️ Adresse à confirmer' : derniereErreur ? '⚠️ Synchro' : etatSyn.attente ? (enLigne ? '⏳ Envoi…' : '📴 Hors ligne · gardé sur l\'appareil') : enLigne ? '☁️ À jour' : '📴 Hors ligne')
@@ -4959,11 +4988,60 @@ function appliquer() {
   for (const k in r) if (!LISTES.includes(k)) etat[k] = r[k];
   base = copie(distant); baseC = {};
   migrer(etat);
+  clearTimeout(minuterieRec);   // réparation des conflits quand l'état du serveur ne bouge plus depuis 3 s (un vin et ses mouvements arrivent séparément)
+  minuterieRec = setTimeout(() => {
+    if (etatSyn.attente || etatSyn.cache || !reconcilier()) return;
+    pousser(); ecrireLocal(); try { rendre(); majBadge(); } catch (e) { console.warn(e); }
+  }, 3000);
   const premier = !pret; pret = true;
   pousser();   // les valeurs par défaut ajoutées par migrer() (ou par une version plus récente de l'appli) partent aussi
   ecrireLocal();
   if (premier) voile.remove();
   if (premier || canon(etat) !== avant) { try { rendre(); majBadge(); } catch (e) { console.warn(e); } }
+}
+
+/* Conflits entre appareils restés hors ligne (Félix, 28/12/2026 : deux téléphones sur le même compte), réparés à la réception d'un état
+   venu du serveur et sans écriture en attente : tous les appareils voient le même état, font la même réparation, et les écritures
+   (arrayRemove/arrayUnion, suppression, valeur absolue) se répètent sans effet. Deux cas :
+   - deux bouteilles au même emplacement (chacun a rangé dans la même case : le rangement prend la première place libre) :
+     le vin au plus petit id garde la place, l'autre prend la première place libre de la case, sinon redevient « à ranger » ;
+   - la même bouteille sortie sur les deux appareils : quantité trop basse (moins que les bouteilles rangées) ou négative.
+     Elle remonte au nombre de bouteilles rangées (0 au moins), et les sorties en double (même vin, même jour, même motif) sont retirées
+     de l'historique, celles sans note ni commentaire d'abord.
+   raccourci : une sortie en double d'une bouteille NON rangée ne se voit que si la quantité devient négative. */
+let minuterieRec = null;
+function reconcilier() {
+  const avant = canon(etat), prises = new Map();   // case|pos → [{ v, p }]
+  for (const v of etat.vins) for (const p of v.positions || []) {
+    const k = ck(p.ray, p.face, p.col, p.niv) + '|' + p.pos; if (!prises.has(k)) prises.set(k, []); prises.get(k).push({ v, p });
+  }
+  const occ = new Set(prises.keys());
+  for (const k of [...prises.keys()].sort()) {
+    const l = prises.get(k); if (l.length < 2) continue;
+    l.sort((a, b) => a.v.id < b.v.id ? -1 : a.v.id > b.v.id ? 1 : 0);
+    for (const { v, p } of l.slice(1)) {
+      const r = rayById(p.ray), n = r ? capa(cfgCase(r, p.face, p.col, p.niv)) : 0, c = ck(p.ray, p.face, p.col, p.niv);
+      let libre = -1; for (let i = 0; i < n; i++) if (!occ.has(c + '|' + i)) { libre = i; break; }
+      v.positions = v.positions.filter(x => x !== p);
+      if (libre >= 0) { v.positions.push({ ...p, pos: libre }); occ.add(c + '|' + libre); }
+    }
+  }
+  for (const v of etat.vins) {
+    const nq = Math.max(0, v.positions.length);
+    if (typeof v.quantite !== 'number' || v.quantite >= nq) continue;
+    let d = nq - v.quantite; v.quantite = nq;
+    const bv = base['vins/' + v.id]; if (bv) { bv.quantite = nq; delete baseC['vins/' + v.id]; }   // valeur absolue, jamais un increment répété
+    F.updateDoc(F.doc(db, RACINE + '/vins/' + v.id), { quantite: nq }).catch(e => console.warn('réparation de quantité', e));
+    const plein = m => !!(m.note || m.commentaire || m.occasion || m.plat);
+    const groupes = {};
+    etat.mouvements.filter(m => m.vin === v.id && m.type === 'sortie').forEach(m => (groupes[m.date + '|' + m.motif] ||= []).push(m));
+    const doublons = Object.values(groupes).filter(g => g.length > 1)
+      .flatMap(g => g.sort((a, b) => plein(a) - plein(b) || (a.id < b.id ? 1 : -1)).slice(0, g.length - 1))
+      .sort((a, b) => plein(a) - plein(b) || (a.id < b.id ? 1 : -1));
+    const retirer = new Set(doublons.slice(0, d));
+    if (retirer.size) etat.mouvements = etat.mouvements.filter(m => !retirer.has(m));
+  }
+  return canon(etat) !== avant;
 }
 
 /* ---------- démarrage ---------- */
