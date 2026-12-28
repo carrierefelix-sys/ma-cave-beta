@@ -4439,7 +4439,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-28 11:46";
+window.CAVE_VERSION = "b\u00eata 2026-12-28 11:51";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -4689,6 +4689,76 @@ const copie = x => JSON.parse(JSON.stringify(x));
 // état au lancement (localStorage) : ce qui est changé avant que la synchro soit prête (lancement hors ligne, fiche rouverte par la reprise…)
 // est envoyé, et non écrasé par le cache de Firestore (perte d'un vin ajouté hors ligne, vue le 24/12)
 const lancementC = canon(etat);
+/* Reprise des saisies jamais envoyées (28/12/2026 : bouteilles saisies sur un téléphone déconnecté, perdues à la reconnexion).
+   - Copie datée de l'état local à chaque connexion, avant toute fusion, dans IndexedDB (5 dernières, photos comprises), téléchargeable
+     depuis la fenêtre du compte ou de connexion.
+   - `base` (ce qui a déjà été confié à Firestore) est gardée à côté de maCave.v1, par cave et sans les longues chaînes (photos, images) :
+     à la connexion, l'écart entre l'état local et cette base est envoyé comme une modification ordinaire (increment, arrayUnion…),
+     qu'on ait saisi déconnecté, hors ligne avant d'être prêt, ou sous une version qui ne gardait pas la base. */
+function idb(mode, f) {
+  return new Promise((ok, ko) => {
+    const o = indexedDB.open('maCave-copies', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('copies');
+    o.onerror = () => ko(o.error);
+    o.onsuccess = () => { const t = o.result.transaction('copies', mode), r = f(t.objectStore('copies'));
+      t.oncomplete = () => { o.result.close(); ok(r?.result); }; t.onerror = () => ko(t.error); };
+  });
+}
+function garderCopie(motif) {
+  if (!etat.vins.length && !etat.mouvements.length) return Promise.resolve();
+  const texte = JSON.stringify(etat), date = new Date().toISOString(), cave = RACINE;
+  return (async () => {
+    const cles = (await idb('readonly', st => st.getAllKeys())).sort();
+    if (cles.length && (await idb('readonly', st => st.get(cles[cles.length - 1])))?.texte === texte) return;
+    await idb('readwrite', st => { st.put({ date, motif, cave, texte }, date); cles.slice(0, Math.max(0, cles.length - 4)).forEach(k => st.delete(k)); });
+  })().catch(e => console.warn('copie non gardée', e));
+}
+const MARQUE = '\u0000', cleBase = () => 'maCave.base.' + RACINE;
+function ecrireBase() {
+  try { localStorage.setItem(cleBase(), JSON.stringify(base, (k, v) => typeof v === 'string' && v.length > 2000 ? MARQUE + v.length : v)); }
+  catch (e) { localStorage.removeItem(cleBase()); console.warn('base non gardée', e); }   // jamais une base périmée : elle renverrait d'anciens écarts
+}
+function restaurer(b, c) {   // remet dans la base gardée les longues chaînes de l'état local quand elles n'ont pas changé (même longueur)
+  for (const k in b) {
+    const v = b[k], l = c?.[k];
+    if (typeof v === 'string' && v[0] === MARQUE) { if (l == null) delete b[k]; else if (typeof l === 'string' && l.length === +v.slice(1)) b[k] = l; }
+    else if (v && typeof v === 'object') restaurer(v, l);
+  }
+  return b;
+}
+/* Téléphone qui avait des vins d'une autre cave, ou jamais connecté, et cave en ligne déjà remplie : rien n'est mélangé tout seul.
+   L'état d'avant est dans maCave.avantSynchro (et en copie datée) ; la fenêtre du compte propose de reprendre ses vins absents en ligne. */
+let reprise = 0;
+function aReprendre() {
+  try {
+    const a = JSON.parse(localStorage.getItem('maCave.avantSynchro') || 'null'); if (!a || a.repris) return null;
+    const ids = new Set(etat.vins.map(v => v.id)), vins = (a.vins || []).filter(v => !ids.has(v.id));
+    return vins.length ? { a, vins } : null;
+  } catch { return null; }
+}
+function reprendre(oui) {
+  const r = aReprendre(); if (!r) return 0;
+  localStorage.setItem('maCave.avantSynchro', JSON.stringify({ ...r.a, repris: true })); reprise = 0;
+  if (!oui) { majPastille(); return 0; }
+  const occ = occIndex(), ids = new Set(r.vins.map(v => v.id)), mids = new Set(etat.mouvements.map(m => m.id));
+  for (const v of r.vins) {   // emplacements gardés seulement s'ils existent ici et sont libres ; sinon la bouteille est « à ranger »
+    v.positions = (v.positions || []).filter(p => {
+      const ray = rayById(p.ray), k = ck(p.ray, p.face, p.col, p.niv);
+      if (!ray || p.pos >= capa(cfgCase(ray, p.face, p.col, p.niv)) || (occ.get(k) || []).some(o => o.p.pos === p.pos)) return false;
+      if (!occ.has(k)) occ.set(k, []); occ.get(k).push({ v, p }); return true;
+    });
+    etat.vins.push(v);
+  }
+  (r.a.mouvements || []).filter(m => ids.has(m.vin) && !(m.id && mids.has(m.id))).forEach(m => etat.mouvements.push(m));
+  sauver(); try { rendre(); } catch (e) { console.warn(e); }
+  return r.vins.length;
+}
+function baseSansMemoire() {   // aucune base gardée (version précédente) : on n'ajoute que les vins et mouvements absents en ligne, le reste vient du serveur
+  // raccourci : un vin supprimé sur un autre appareil et encore présent ici revient ; seulement à la première connexion de cette version
+  const b = {}, loc = enDocs(etat);
+  for (const p in loc) if (p in distant || !/^(vins|mouvements)\//.test(p)) b[p] = copie(loc[p]);
+  return b;
+}
 let cpt = 0;
 const idT = () => (Date.now() * 1000 + cpt++ % 1000).toString(36) + uid().slice(0, 4);   // id des mouvements, dans l'ordre de création
 
@@ -4735,18 +4805,33 @@ const menuCompte = Object.assign(document.createElement('button'), { id: 'synMen
 menuCompte.style.overflowWrap = 'anywhere';
 document.getElementById('menuReglages')?.appendChild(menuCompte);
 menuCompte.onclick = () => { document.getElementById('menuReglages').hidden = true; pastille.click(); };
+// bandeau permanent quand les saisies ne partent pas (déconnecté, sans cave, en attente d'envoi)
+const bandeau = Object.assign(document.createElement('div'), { id: 'synBandeau', hidden: true });
+bandeau.style.cssText = 'position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:49;max-width:560px;margin:0 auto;padding:9px 12px;border-radius:10px;'
+  + 'background:#7a4a10;color:#fff;font:14px/1.35 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer';
+bandeau.onclick = () => pastille.click();
+document.body.appendChild(bandeau);
+let authConnue = false;
 const voile = Object.assign(document.createElement('div'), { id: 'synVoile', textContent: 'Chargement de la cave…' });
 const dlg = document.createElement('dialog'); dlg.id = 'dlgCompte';
 document.body.appendChild(dlg);
 
 let F, AP, db, auth, utilisateur = null, base = null, pret = false, etatSyn = { attente: false, cache: true }, derniereErreur = '';
+const nAttente = {};   // documents en attente d'envoi, par collection
 const ecouteurs = [];
 
 function majPastille() {
   menuCompte.textContent = !utilisateur ? '👤 Se connecter' : 'Compte : ' + (utilisateur.email || 'compte d\'essai') + (mesCaves.length > 1 ? ' · Mes caves' : '');
+  const enLigne = navigator.onLine && !etatSyn.cache, n = Math.max(etatSyn.attente ? 1 : 0, Object.values(nAttente).reduce((a, b) => a + b, 0));
+  const ns = n + ' saisie' + (n > 1 ? 's' : '');
+  bandeau.textContent = !authConnue ? '' : !utilisateur ? '⚠️ Non connecté : ce que vous saisissez reste sur ce téléphone. Touchez ici pour vous connecter.'
+    : !RACINE ? '⚠️ Pas encore de cave partagée : ce que vous saisissez reste sur ce téléphone.'
+    : etatSyn.attente ? (enLigne ? '⏳ ' + ns + ' à envoyer : gardez l\'appli ouverte jusqu\'à « À jour ».'
+      : '📴 Hors ligne : ' + ns + ' gardée' + (n > 1 ? 's' : '') + ' sur ce téléphone. Rouvrez l\'appli avec du réseau pour ' + (n > 1 ? 'les' : 'l\'') + ' envoyer.')
+    : reprise ? '📥 ' + reprise + ' vin' + (reprise > 1 ? 's' : '') + ' saisi' + (reprise > 1 ? 's' : '') + ' sur ce téléphone avant la connexion ne ' + (reprise > 1 ? 'sont' : 'est') + ' pas dans la cave partagée. Touchez ici pour choisir.' : '';
+  bandeau.hidden = !bandeau.textContent;
   if (!utilisateur) { pastille.textContent = '👤 Se connecter'; return; }
-  const enLigne = navigator.onLine && !etatSyn.cache;
-  pastille.textContent = (attenteCompte === 'demande' ? '⏳ Inscription en attente' : attenteCompte === 'confirmer' ? '✉️ Adresse à confirmer' : derniereErreur ? '⚠️ Synchro' : etatSyn.attente ? (enLigne ? '⏳ Envoi…' : '📴 Hors ligne · gardé sur l\'appareil') : enLigne ? '☁️ À jour' : '📴 Hors ligne')
+  pastille.textContent = (attenteCompte === 'demande' ? '⏳ Inscription en attente' : attenteCompte === 'confirmer' ? '✉️ Adresse à confirmer' : derniereErreur ? '⚠️ Synchro' : etatSyn.attente ? (enLigne ? '⏳ ' + n + ' à envoyer' : '📴 ' + n + ' en attente') : enLigne ? '☁️ À jour' : '📴 Hors ligne')
     + (demandesEnAttente.length ? ' · 🔔 ' + demandesEnAttente.length : '') + (inviteEnAttente ? ' · ✉️ Invitation' : '')
     + (RACINE && !caveAMoi() ? ' · ' + (mesCaves.find(x => 'caves/' + x.cave === RACINE)?.nom || '') : '');
   pastille.title = 'Version ' + VERSION;
@@ -4766,7 +4851,8 @@ function fenetreConnexion(msg, creer) {
       <span>${creer ? '<button type="button" id="synMode">J\'ai déjà un compte</button>'
         : '<button type="button" id="synMode">Créer mon compte</button> <button type="button" id="synOubli">Mot de passe oublié</button>'}</span>
       <span style="margin-left:auto"><button value="cancel" formnovalidate>Plus tard</button> <button class="primary" value="ok">${creer ? 'Créer' : 'Se connecter'}</button></span></div>
-  </form>`;
+  </form>${blocCopies()}`;
+  brancherCopies();
   const err = t => { $('#synErr').textContent = t; };
   const raison = e => /network/.test(e.code) ? 'Pas de réseau : réessayez une fois connecté à Internet.'
     : /invalid-credential|wrong-password|user-not-found/.test(e.code) ? 'Adresse ou mot de passe incorrect.'
@@ -4796,10 +4882,30 @@ function fenetreConnexion(msg, creer) {
   };
   if (!dlg.open) dlg.showModal();
 }
+function echangeTexte() {
+  const t = +localStorage.getItem('maCave.echange.' + RACINE);
+  return t ? new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : 'jamais';
+}
+// données de ce téléphone, à enregistrer en fichier (récupération ; « Importer » de l'écran Données les relit)
+const blocCopies = () => `<details id="synCopies" style="margin:10px 0"><summary>Données de ce téléphone</summary>
+  <p class="hint">Enregistre en fichier ce qui est sur ce téléphone, ou une copie gardée à une connexion précédente.</p>
+  <p><button type="button" data-copie="">Enregistrer les données actuelles</button></p><div id="synListeCopies"></div></details>`;
+function brancherCopies() {
+  const el = dlg.querySelector('#synListeCopies'); if (!el) return;
+  const nom = d => 'ma-cave-' + d.slice(0, 16).replace(/[T:]/g, '-') + '.json';
+  dlg.querySelector('[data-copie=""]').onclick = () => telecharger(nom(new Date().toISOString()), JSON.stringify(etat), 'application/json');
+  idb('readonly', st => st.getAll()).then(l => {
+    el.innerHTML = l.sort((a, b) => a.date < b.date ? 1 : -1).map((c, i) => { let n = '?'; try { n = JSON.parse(c.texte).vins.length; } catch {}
+      return `<p class="row" style="justify-content:space-between;gap:6px;margin:4px 0"><span>${esc(new Date(c.date).toLocaleString('fr-FR'))} · ${n} vin(s) · ${esc(c.motif)}</span>
+        <button type="button" data-ic="${i}">Enregistrer</button></p>`; }).join('');
+    el.querySelectorAll('[data-ic]').forEach(b => b.onclick = () => { const c = l[+b.dataset.ic]; telecharger(nom(c.date), c.texte, 'application/json'); });
+  }).catch(() => {});
+}
 function fenetreCompte() {
   dlg.innerHTML = `<form method="dialog">
     <h2>Cave partagée</h2>
-    <p>Connecté : <b>${esc(utilisateur.email || 'compte d\'essai')}</b>${RACINE && CFG.edition === 'beta' ? ' · cave « ' + esc(RACINE.slice(6)) + ' »' : ''}</p>
+    <p>Compte : <b>${esc(utilisateur.email || 'compte d\'essai')}</b><br>Cave ouverte : <b>${RACINE ? esc((mesCaves.find(x => 'caves/' + x.cave === RACINE)?.nom || 'Ma cave') + ' (' + RACINE.slice(6) + ')') : 'aucune'}</b>
+      <br>Version : <b>${CFG.edition === 'beta' ? 'bêta' : 'réelle'}</b> du ${esc(VERSION)}<br>Dernier échange avec le serveur : <b>${esc(echangeTexte())}</b></p>
     <p>${esc(pastille.textContent)}${derniereErreur ? '<br><span style="color:#b00020">' + esc(derniereErreur) + '</span>' : ''}</p>
     ${estAdmin() ? `<fieldset id="synDemandes"><legend>Inscriptions à valider</legend>
       ${demandesEnAttente.length ? demandesEnAttente.map(d => `<div style="margin:10px 0"><b>${esc(d.email || d.id)}</b> <span class="hint">${esc((d.date || '').slice(0, 10))}</span>
@@ -4827,6 +4933,12 @@ function fenetreCompte() {
       ${CFG.anonyme ? '' : `<label>Compte de la cave cible (e-mail)<input name="email" type="email" autocomplete="off"></label>
       <label>Mot de passe<input name="mdp" type="password" autocomplete="off"></label>`}
       <p id="synCopieMsg"></p><button type="button" id="synCopier">Copier l'installation</button></fieldset>` : ''}
+    ${reprise ? `<fieldset id="synReprise"><legend>Vins saisis sur ce téléphone</legend>
+      <p>${reprise} vin(s) saisi(s) sur ce téléphone avant la connexion ne sont pas dans cette cave partagée (« ${esc(RACINE.slice(6))} »).
+      Les ajouter ? Leurs emplacements sont gardés s'ils existent ici et sont libres ; sinon les bouteilles sont « à ranger ».</p>
+      <p class="row" style="justify-content:flex-end;gap:6px"><button type="button" id="synRepriseNon">Ne pas les ajouter</button>
+      <button type="button" class="primary" id="synRepriseOui">Ajouter à la cave</button></p></fieldset>` : ''}
+    ${blocCopies()}
     <div class="row" style="justify-content:space-between"><button type="button" id="synSortir">Se déconnecter</button><button class="primary" value="ok">Fermer</button></div>
   </form>`;
   dlg.querySelector('#synSortir').onclick = async () => {
@@ -4860,6 +4972,10 @@ function fenetreCompte() {
     catch (e) { msg.textContent = 'Échec : ' + (e.code || e.message); }
     bc.disabled = false;
   };
+  const rOui = dlg.querySelector('#synRepriseOui'), rNon = dlg.querySelector('#synRepriseNon');
+  if (rOui) rOui.onclick = () => { const n = reprendre(true); rOui.closest('fieldset').innerHTML = '<p>' + n + ' vin(s) ajouté(s) à la cave.</p>'; };
+  if (rNon) rNon.onclick = () => { if (confirm('Ne pas les ajouter ? Ils restent enregistrables dans « Données de ce téléphone ».')) { reprendre(false); rNon.closest('fieldset').remove(); } };
+  brancherCopies();
   if (!dlg.open) dlg.showModal();   // redessinée ouverte quand une demande arrive
 }
 
@@ -4898,6 +5014,7 @@ pastille.onclick = () => utilisateur ? fenetreCompte() : fenetreConnexion();
 
 /* ---------- envoi : état local → Firestore ---------- */
 function ecrireLocal() {   // copie de démarrage rapide ; sans les photos si le stockage est plein (Firestore les garde)
+  if (pret && RACINE) ecrireBase();
   try { localStorage.setItem(CLE, JSON.stringify(etat)); return; } catch {}
   try { localStorage.setItem(CLE, JSON.stringify({ ...etat, vins: etat.vins.map(v => ({ ...v, photo: null })) })); } catch (e) { console.warn('copie locale impossible', e); }
 }
@@ -4937,6 +5054,8 @@ function recevoir(nom, snap) {
   });
   else if (snap.exists()) distant['meta/etat'] = snap.data(); else delete distant['meta/etat'];
   attente[nom] = snap.metadata.hasPendingWrites; cache[nom] = snap.metadata.fromCache;
+  nAttente[nom] = snap.docs ? snap.docs.filter(d => d.metadata.hasPendingWrites).length : +snap.metadata.hasPendingWrites;
+  if (!snap.metadata.fromCache) localStorage.setItem('maCave.echange.' + RACINE, String(Date.now()));
   etatSyn = { attente: Object.values(attente).some(Boolean), cache: Object.values(cache).some(Boolean) };
   if (!snap.metadata.hasPendingWrites && !snap.metadata.fromCache) derniereErreur = '';
   majPastille();
@@ -4962,17 +5081,22 @@ function appliquer() {
   const avant = canon(etat);
   if (!pret) {
     const drap = localStorage.getItem(DRAPEAU), cible = utilisateur.uid + '@' + RACINE, vide = !Object.keys(distant).length;
+    const memeCave = !!drap && drap.split('@')[1] === RACINE;   // l'état local est celui de cette cave (quel que soit le compte)
+    garderCopie(memeCave ? 'connexion' : 'avant une autre cave');
+    if (drap && !memeCave) try { localStorage.setItem('maCave.avantSynchro', JSON.stringify(etat)); } catch {}
     // bêta et version des parents sur le même domaine partagent le localStorage : une cave venue d'une autre racine n'est jamais envoyée ici
-    if (drap && drap.split('@')[1] !== RACINE) { etat.vins = []; etat.mouvements = []; etat.rayonnages = []; etat.salles = []; etat.prelevement = []; etat.textures = {}; etat.inventaire = { debut: null, faites: {} }; migrer(etat); }
-    if (drap !== cible && vide && etatSyn.cache) return;   // retour à une cave déjà vue, absente du cache : on attend le serveur (rien n'est envoyé)
-    if (drap !== cible && vide) {   // première connexion et cave en ligne vide : on envoie la cave de l'appareil
+    if (drap && !memeCave) { etat.vins = []; etat.mouvements = []; etat.rayonnages = []; etat.salles = []; etat.prelevement = []; etat.textures = {}; etat.inventaire = { debut: null, faites: {} }; migrer(etat); }
+    if (!memeCave && vide && etatSyn.cache) return;   // retour à une cave déjà vue, absente du cache : on attend le serveur (rien n'est envoyé)
+    if (!memeCave && vide) {   // première connexion et cave en ligne vide : on envoie la cave de l'appareil
       base = {}; baseC = {}; pret = true; localStorage.setItem(DRAPEAU, cible); pousser(); voile.remove(); return;
     }
-    if (drap === cible && avant !== lancementC) {   // appareil connu, changé avant d'être prêt : on envoie ces changements par rapport au lancement
-      base = enDocs(JSON.parse(lancementC)); baseC = {}; pret = true; pousser(); ecrireLocal(); voile.remove();
+    if (memeCave) {   // saisies jamais confiées à Firestore (déconnecté, hors ligne avant d'être prêt…) : envoyées par rapport à la base gardée
+      let gardee = null; try { gardee = JSON.parse(localStorage.getItem(cleBase())); } catch {}
+      base = gardee ? restaurer(gardee, enDocs(etat)) : baseSansMemoire(); baseC = {};
+      pret = true; localStorage.setItem(DRAPEAU, cible); pousser(); ecrireLocal(); voile.remove();
       setTimeout(appliquer, 300); return;   // puis on reprend ce que le cache apporte (Firestore a déjà vu ces écritures)
     }
-    if (drap !== cible && etat.vins.length) try { localStorage.setItem('maCave.avantSynchro', JSON.stringify(etat)); } catch {}
+    if (!drap && etat.vins.length) try { localStorage.setItem('maCave.avantSynchro', JSON.stringify(etat)); } catch {}
     localStorage.setItem(DRAPEAU, cible);
   }
   localStorage.setItem('maCave.vu.' + utilisateur.uid + '@' + RACINE, '1');
@@ -4998,6 +5122,7 @@ function appliquer() {
   ecrireLocal();
   if (premier) voile.remove();
   if (premier || canon(etat) !== avant) { try { rendre(); majBadge(); } catch (e) { console.warn(e); } }
+  reprise = aReprendre()?.vins.length || 0; majPastille();
 }
 
 /* Conflits entre appareils restés hors ligne (Félix, 28/12/2026 : deux téléphones sur le même compte), réparés à la réception d'un état
@@ -5062,11 +5187,19 @@ if (reset) { const ancien = reset.onclick; reset.onclick = e => { ancien.call(re
     // connexion gardée sur l'appareil : localStorage d'abord (fiable dans l'appli installée sur iPhone, où IndexedDB perdait la session),
     // IndexedDB ensuite pour reprendre les sessions déjà ouvertes ; sans popupRedirectResolver (pas d'iframe firebaseapp.com, inutile ici)
     auth = au.initializeAuth(appli, { persistence: [au.browserLocalPersistence, au.indexedDBLocalPersistence] });
-    window.synchroCave = { horsLigne: b => b ? fs.disableNetwork(db) : fs.enableNetwork(db), attendre: () => fs.waitForPendingWrites(db), etat: () => ({ pret, ...etatSyn, derniereErreur }) };   // pour les tests et le dépannage
-  } catch (e) { console.warn('Firebase indisponible', e); pastille.textContent = '⚠️ Synchro indisponible'; return; }
+    // retour au premier plan ou du réseau : connexion Firestore refaite tout de suite (iOS laisse une connexion morte), donc envoi immédiat,
+    // et « À jour » seulement après une vraie réponse du serveur
+    let coupe = false;
+    const relancer = () => { if (!document.hidden && navigator.onLine && !coupe) fs.disableNetwork(db).then(() => fs.enableNetwork(db)).catch(() => {}); };
+    document.addEventListener('visibilitychange', relancer); addEventListener('online', relancer);
+    window.synchroCave = { horsLigne: b => (coupe = b) ? fs.disableNetwork(db) : fs.enableNetwork(db), attendre: () => fs.waitForPendingWrites(db), etat: () => ({ pret, ...etatSyn, derniereErreur }) };   // pour les tests et le dépannage
+  } catch (e) {
+    console.warn('Firebase indisponible', e); pastille.textContent = '⚠️ Synchro indisponible';
+    bandeau.textContent = '⚠️ Synchro indisponible : ce que vous saisissez reste sur ce téléphone. Relancez l\'appli avec du réseau.'; bandeau.hidden = false; return;
+  }
   let premiere = true;
   F.onAuthStateChanged(auth, async u => {
-    utilisateur = u; majPastille();
+    utilisateur = u; authConnue = true; majPastille();
     if (!u) {
       if (CFG.anonyme) { F.signInAnonymously(auth).catch(e => console.warn(e)); return; }   // essais uniquement
       if (premiere) (noticeOuverte || Promise.resolve()).then(() => fenetreConnexion());   // après la notice d'installation, s'il y en a une
