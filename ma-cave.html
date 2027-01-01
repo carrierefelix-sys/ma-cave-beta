@@ -538,6 +538,9 @@ addEventListener('error', function (e) { var t = e.target;
   #accueil b { display: block; font: 400 52px/1 var(--serif); margin: 8px 0 14px; color: var(--ink); }
   #accueil b em { color: var(--or); }
   #accueil button { align-self: flex-start; }
+  #preparee { margin: 0 0 14px; padding: 20px 22px; border-radius: 20px; border: 1px solid var(--or); background: rgba(28,18,16,.88); color: var(--ink); text-align: center; }
+  #preparee h2 { margin: 0 0 6px; } #preparee p { margin: 0 0 14px; } #preparee button { min-height: 48px; padding: 0 22px; font-size: 17px; } #prepMsg:empty { display: none; } #preparee #prepMsg { margin: 12px 0 0; }
+  body.cave3d #preparee { position: fixed; z-index: 35; left: 16px; right: 16px; top: 50%; transform: translateY(-50%); margin: 0; }
   #aboire .etagere { padding: 18px 10px 14px; overflow-x: auto; scrollbar-width: none; }
   #aboire .rangee { display: flex; gap: 6px; min-width: min-content; padding-top: 4px;   /* l'étagère de verre passe sous les bouteilles (144 px) */
     background: linear-gradient(rgba(255,240,215,.55), rgba(255,240,215,.55)) 0 148px / 100% 1px no-repeat, linear-gradient(rgba(255,255,255,.22), rgba(255,255,255,.03)) 0 149px / 100% 10px no-repeat; }
@@ -658,6 +661,7 @@ addEventListener('error', function (e) { var t = e.target;
 
 <main>
   <!-- TABLEAU DE BORD -->
+  <div id="preparee" hidden></div>
   <section id="v-dash" class="on">
     <div id="accueil"></div>
     <div class="grid" id="kpis"></div>
@@ -941,7 +945,8 @@ const TYPES_CASE = {
   alveoles: 'Alvéoles (une bouteille par place)',
   casier: 'Casier (plusieurs bouteilles en vrac)',
   caisse: 'Caisse',   // seulement la caisse posée (objet « Caisse ») : plus un type de case au choix depuis le 24/12/2026
-  couverte: 'Place prise par une caisse'
+  couverte: 'Place prise par une caisse',
+  objets: 'Conserves (pâté, confiture…)', coffret: 'Caisse ou carton rangé ici', absente: 'Pas de case ici'
 };
 
 /* ---------- MODÈLES DE RAYONNAGE ----------
@@ -960,7 +965,7 @@ const STYLES = {
 };
 // caisses aux cotes réelles (Félix, 24/12/2026 : « une caisse de 6 ne peut pas prendre la place d'une seule bouteille ») : L = le long du rayonnage, P = profondeur, H = hauteur d'une caisse (m)
 const CAISSES = { '6c': { nom: '6 couchées (bois)', cap: 6, L: .27, P: .34, H: .18 }, '6d': { nom: '6 debout (carton)', cap: 6, L: .26, P: .18, H: .32 }, '12c': { nom: '12 couchées', cap: 12, L: .5, P: .34, H: .18 } };
-const formatCaisse = r => CAISSES[r.format] || (r.defaut?.cap > 6 ? CAISSES['12c'] : CAISSES['6c']);
+const formatCaisse = r => (r.format === 'mesure' ? { nom: 'Sur mesure', cap: r.defaut.cap, L: r.largeur, P: r.profondeur, H: r.hc || .18 } : CAISSES[r.format]) || (r.defaut?.cap > 6 ? CAISSES['12c'] : CAISSES['6c']);
 function regleCaisse(r, k) { const f = CAISSES[k]; r.format = k; r.defaut = { type: 'caisse', cap: f.cap, prof: 1, nb: 1 }; r.largeur = f.L; r.profondeur = f.P; r.hauteur = +(r.niveaux * f.H).toFixed(2); return r; }
 const RAYS_POSE = ['encoches', 'etagere', 'metal'];   // rayonnages qui portent une caisse (pas les casiers : elle n'y entre pas)
 const hauteurDefaut = r => { const st = STYLES[r.style] || STYLES.bois; return +(st.libre ? r.niveaux * (r.style === 'caisse' ? formatCaisse(r).H : st.pasH) : Math.min(2.6, Math.max(.4, r.niveaux * st.pasH + .14))).toFixed(2); };
@@ -1168,8 +1173,48 @@ etat = charger();
 /* ---------- cave : cases, adresses, occupation ---------- */
 const rayById = id => etat.rayonnages.find(r => r.id === id);
 const facesDe = r => r.faces > 1 ? ['A', 'B'] : ['A'];
-const cfgCase = (r, face, col, niv) => couvertePar(r, face, col, niv) || r.cases[`${face}-${col}-${niv}`] || r.defaut;   // une case recouverte par une caisse posée n'a plus de place
-const capa = c => c.type === 'couverte' ? 0 : c.type === 'alveoles' ? (c.cap || 1) * (c.prof || 1) : c.type === 'caisse' ? (c.nb || 1) * (c.cap || 6) : (c.cap || 1);
+/* Casier à tablettes inégales : r.tablettes = une ligne par colonne, hauteur (cm, depuis le bas du meuble) du dessus de chaque tablette, « 21 41 60 83 » (texte : Firestore refuse les tableaux de tableaux).
+   n tablettes = n + 1 cases. Les niveaux se comptent du haut dans toutes les colonnes : une colonne qui a moins de cases que r.niveaux n'a pas les niveaux internes du bas. */
+const _tab = new Map();
+function tablettes(r, col) { const t = r.tablettes[col - 1] || ''; let l = _tab.get(t); if (!l) _tab.set(t, l = t.split(/\s+/).filter(Boolean).map(x => +x.replace(',', '.') / 100)); return l; }
+const absente = (r, col, niv) => !!r.tablettes && niv < r.niveaux - tablettes(r, col).length;
+const cfgCase = (r, face, col, niv) => absente(r, col, niv) ? { type: 'absente', cap: 0 } : couvertePar(r, face, col, niv) || capAuto(r, col, niv, r.cases[`${face}-${col}-${niv}`] || r.defaut);   // une case recouverte par une caisse posée n'a plus de place
+const lesPots = r => Object.values(r.pots || {}).filter(p => p.id && p.c && p.n && p.q > 0).sort((a, b) => a.n.localeCompare(b.n, 'fr') || (a.id < b.id ? -1 : 1));   // une conserve effacée ici et changée ailleurs peut revenir en morceaux : ignorée
+const potsDe = (r, face, col, niv) => lesPots(r).filter(p => p.c === `${face}-${col}-${niv}`);
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+const NOMS_POTS = ['Pâté', 'Foie gras', 'Rillettes', 'Terrine', 'Confit de canard', 'Cassoulet', 'Confiture de fraises', 'Confiture d\'abricots', 'Confiture de figues', 'Miel', 'Haricots verts', 'Tomates', 'Sauce tomate', 'Ratatouille', 'Cornichons', 'Cèpes', 'Pêches au sirop'];
+const FORMES_POTS = { bocal: 'Bocal', boite: 'Boîte en métal', liege: 'Bocal à bouchon de liège' };
+function htmlPots(r, face, col, niv) {
+  const l = potsDe(r, face, col, niv), type = cfgCase(r, face, col, niv).type; if (type !== 'objets' && !l.length) return '';
+  return `<div id="potsCase">${l.map(p => `<div class="case-vin" style="display:flex;align-items:center;gap:8px"><button type="button" class="link" data-pot="${esc(p.id)}" style="flex:1;text-align:left;min-height:44px;overflow-wrap:anywhere">${esc(p.n)}</button>
+    <button type="button" data-pot="${esc(p.id)}" data-d="-1" aria-label="Retirer 1 ${esc(p.n)}" style="min-width:44px;min-height:44px">−</button><b style="min-width:24px;text-align:center">${+p.q}</b><button type="button" data-pot="${esc(p.id)}" data-d="1" aria-label="Ajouter 1 ${esc(p.n)}" style="min-width:44px;min-height:44px">+</button></div>`).join('') || '<p class="muted">Rien de noté ici.</p>'}
+    <button type="button" class="primary" data-pot="" style="min-height:44px">Ajouter une conserve</button></div>`;
+}
+function brancherPots(r, face, col, niv) {
+  const el = $('#potsCase'); if (!el) return;
+  el.onclick = e => { const b = e.target.closest('[data-pot]'); if (!b) return; const p = r.pots?.[b.dataset.pot];
+    if (!b.dataset.d) return ouvrirPot(r, `${face}-${col}-${niv}`, p);
+    if (!p) return; const q = p.q + +b.dataset.d; if (q < 1) { if (!confirm(`Retirer « ${p.n} » de cette case ?`)) return; delete r.pots[p.id]; } else p.q = q;
+    sauver(); rCave(); };
+}
+function ouvrirPot(r, c, p) {   // ajouter (p absent) ou modifier une conserve ; fenêtre : sur téléphone elle se cale au-dessus du clavier (calerFenetre)
+  let d = $('#dlgPot'); if (!d) { d = document.createElement('dialog'); d.id = 'dlgPot'; d.style.width = 'min(420px, 96vw)'; document.body.appendChild(d); }
+  const noms = [...new Set([...etat.rayonnages.flatMap(x => lesPots(x).map(y => y.n)), ...NOMS_POTS])], champ = 'style="font-size:16px;min-height:44px;width:100%"';
+  const c0 = r.cases[c]?.o, f0 = p ? p.f : c0 === 'conserve' ? 'boite' : c0 === 'liege' ? 'liege' : 'bocal';
+  d.innerHTML = `<form method="dialog"><h2 style="margin-top:0">${p ? 'Modifier la conserve' : 'Ajouter une conserve'}</h2><datalist id="nomsPots">${noms.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <div style="display:grid;gap:12px"><label>Nom<input name="n" list="nomsPots" maxlength="60" required autocomplete="off" placeholder="Pâté, confiture…" value="${esc(p?.n || '')}" ${champ}></label>
+    <label>Quantité<input name="q" type="number" inputmode="numeric" min="1" max="500" required value="${p ? +p.q : 1}" ${champ}></label>
+    <label>Contenant<select name="f" ${champ}>${Object.entries(FORMES_POTS).map(([k, t]) => `<option value="${k}" ${k === f0 ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+    <div class="row" style="margin-top:16px;justify-content:flex-end;gap:8px"><button type="button" id="potAnnuler" style="min-height:44px">Annuler</button><button class="primary" style="min-height:44px">Enregistrer</button></div></form>`;
+  $('#potAnnuler').onclick = () => d.close();
+  d.querySelector('form').onsubmit = e => { e.preventDefault(); const f = e.target, n = f.elements.n.value.trim(), q = Math.min(500, Math.max(1, parseInt(f.elements.q.value) || 1)), fo = f.elements.f.value; if (!n) return;
+    const ici = rayById(r.id); if (!ici) return d.close(); const l = ici.pots ||= {}, moi = p && l[p.id], meme = lesPots(ici).find(x => x !== moi && x.c === c && x.f === fo && norm(x.n) === norm(n));
+    if (meme) { meme.q += q; if (moi) delete l[moi.id]; }   // même nom, même contenant, même case : une seule ligne
+    else if (moi) Object.assign(moi, { n, q, f: fo }); else { const id = uid(); l[id] = { id, c, n, q, f: fo }; }
+    d.close(); sauver(); rCave(); };
+  d.showModal();
+}
+const capa = c => c.type === 'couverte' || c.type === 'objets' || c.type === 'absente' ? 0 : c.type === 'alveoles' ? (c.cap || 1) * (c.prof || 1) : c.type === 'caisse' ? (c.nb || 1) * (c.cap || 6) : (c.cap || 1);
 const ck = (ray, face, col, niv) => `${ray}|${face}|${col}|${niv}`;
 const lettreCol = c => { let t = ''; for (c = +c; c > 0; c = Math.floor((c - 1) / 26)) t = String.fromCharCode(65 + (c - 1) % 26) + t; return t; };
 const numNiv = (r, niv) => r.niveaux - niv + 1;                      // 1 = niveau du haut
@@ -1185,7 +1230,7 @@ function libPos(c, pos) {
     if (prof === 1) return cap > 1 ? 'P' + x : '';
     return 'P' + x + ' ' + (prof === 2 ? (d ? 'arrière' : 'avant') : 'rang ' + (d + 1));
   }
-  if (c.type === 'caisse') return 'caisse ' + (Math.floor(pos / (c.cap || 6)) + 1);
+  if (c.type === 'caisse') return (c.nb || 1) > 1 ? 'caisse ' + (Math.floor(pos / (c.cap || 6)) + 1) : '';   // une seule caisse : rien à préciser
   return '';
 }
 function adresse(p, avecPos = true) {
@@ -1209,7 +1254,7 @@ function libres(r, face, col, niv, occ) {
   return l;
 }
 function* casesDe(r) { if (r.style === 'tonneau') return;   // tonneau de décor : aucune case
-  for (const face of facesDe(r)) for (let col = 1; col <= r.colonnes; col++) for (let niv = 1; niv <= r.niveaux; niv++) if (!couvertePar(r, face, col, niv)) yield { face, col, niv }; }
+  for (const face of facesDe(r)) for (let col = 1; col <= r.colonnes; col++) for (let niv = 1; niv <= r.niveaux; niv++) if (!absente(r, col, niv) && !couvertePar(r, face, col, niv)) yield { face, col, niv }; }
 function capaRay(r) { let n = 0; for (const c of casesDe(r)) n += capa(cfgCase(r, c.face, c.col, c.niv)); return n; }
 const occRay = r => etat.vins.reduce((s, v) => s + v.positions.filter(p => p.ray === r.id).length, 0);
 const nonRangees = v => Math.max(0, v.quantite - v.positions.length);
@@ -1318,7 +1363,7 @@ function reprendreEcran(o) {
   const k = o.cam; if (k && typeof ctl !== 'undefined' && ctl.target && [...(k.t || []), k.r, k.th, k.ph].every(Number.isFinite)) { ctl.target.fromArray(k.t); Object.assign(ctl, { r: k.r, th: k.th, ph: k.ph, goal: null }); G3.sale = true; }
   if (o.fiche && vinById(o.fiche)) voirFiche(o.fiche);
 }
-function rendre() { ({ dash: rDash, vins: rVins, cave: rCave, implant: rCave, pick: rPick, inv: rInv, accords: rAccords, histo: rHisto, data: rData })[vue](); }
+function rendre() { rPreparee(); ({ dash: rDash, vins: rVins, cave: rCave, implant: rCave, pick: rPick, inv: rInv, accords: rAccords, histo: rHisto, data: rData })[vue](); }
 function majBadge() { const n = etat.prelevement.reduce((s, x) => s + x.qte, 0); document.querySelectorAll('.badge-pick, #badgePick').forEach(b => { b.hidden = !n; b.textContent = n; }); }
 
 /* ---------- relevé des prix à la demande (Félix, 20/12/2026 : « je veux un bouton qui lance un scan des prix ») ----------
@@ -2105,7 +2150,9 @@ function rechercheCave(occ) {
   if (!cases.size) for (const v of etat.vins) if (v.quantite > 0 && texte(v).includes(q)) {
     vins.push(v); v.positions.forEach(p => { cases.add(ck(p.ray, p.face, p.col, p.niv)); rays.add(p.ray); });
   }
-  return { q, cases, rays, vins, adresse: !vins.length && cases.size > 0 };
+  const adr = !vins.length && cases.size > 0, pots = adr ? [] : etat.rayonnages.flatMap(r => lesPots(r).filter(p => norm(p.n).includes(q)).map(p => ({ r, p })));
+  pots.forEach(({ r, p }) => { cases.add(r.id + '|' + p.c.replace(/-/g, '|')); rays.add(r.id); });
+  return { q, cases, rays, vins, pots, adresse: adr };
 }
 // surligne q (déjà passé par norm) dans txt, sans tenir compte des accents ni de la casse ; renvoie du HTML échappé
 function surligne(txt, q) {
@@ -2114,12 +2161,17 @@ function surligne(txt, q) {
   const i = n.join('').indexOf(q); if (i < 0) return esc(txt);
   return esc(ch.slice(0, i).join('')) + '<mark>' + esc(ch.slice(i, i + q.length).join('')) + '</mark>' + esc(ch.slice(i + q.length).join(''));
 }
+function lignesPots(l) {   // une ligne par nom : total et cases
+  const m = new Map(); l.forEach(x => { const k = norm(x.p.n); m.has(k) ? m.get(k).push(x) : m.set(k, [x]); });
+  return [...m.values()].sort((a, b) => a[0].p.n.localeCompare(b[0].p.n, 'fr')).map(g => `<div class="lc-ligne lc-vin"><span class="lc-t"><b>${esc(g[0].p.n)}</b></span><span class="lc-n">${pluriel(g.reduce((a, x) => a + x.p.q, 0), 'conserve')}</span>
+    <span class="lc-cases">${g.map(({ r, p }) => { const [f, c, n] = p.c.split('-'); return `<button class="code" data-go="${r.id}|${f}|${c}|${n}">${esc(codeCase(r, f, +c, +n))}</button>`; }).join('')}</span></div>`).join('');
+}
 function rResultats(rech) {
   const el = $('#caveRes'); el.hidden = !rech; if (!rech) return;
   if (rech.adresse) {
     const [k] = rech.cases; const [ray, face, col, niv] = k.split('|');
     el.innerHTML = `<h3>Adresse trouvée</h3><button class="link" data-go="${k}">${esc(codeCase(rayById(ray), face, +col, +niv))}</button>`;
-  } else el.innerHTML = `<h3>Trouvé : ${rech.vins.length} vin${rech.vins.length > 1 ? 's' : ''}</h3>` + (rech.vins.slice(0, 30).map(v => {
+  } else el.innerHTML = (rech.pots.length && !rech.vins.length ? '' : `<h3>Trouvé : ${rech.vins.length} vin${rech.vins.length > 1 ? 's' : ''}</h3>`) + (rech.vins.slice(0, 30).map(v => {
     const parCase = {}; v.positions.forEach(p => { const k = ck(p.ray, p.face, p.col, p.niv); parCase[k] = (parCase[k] || 0) + 1; });
     // plus de 3 cases dans un même côté de rayonnage : une seule ligne « R2 · 18 bouteilles » qui ouvre le rayonnage, cases surlignées (Félix, 20/12/2026 : nuage de liens illisible)
     const tri = Object.entries(parCase).sort((a, b) => { const A = a[0].split('|'), B = b[0].split('|'); return cmpRoute({ ray: A[0], face: A[1], col: +A[2], niv: +A[3], pos: 0 }, { ray: B[0], face: B[1], col: +B[2], niv: +B[3], pos: 0 }); });
@@ -2137,7 +2189,7 @@ function rResultats(rech) {
     return `<div class="res-vin"><div class="res-titre">${dot(v.couleur)}<button type="button" class="link" data-fiche="${v.id}" title="Voir la fiche"><b>${surligne(titre, q)}</b></button></div>
       ${autres.length || vu.length ? `<div class="muted">${[...autres.map(x => surligne(x, q)), ...vu.map(([l, x]) => `${l} : ${surligne(x, q)}`)].join(' · ')}</div>` : ''}
       <div>${ou || ''}${nr ? ` <span class="muted">${nr} non rangée${nr > 1 ? 's' : ''}</span>` : ''}</div></div>`;
-  }).join('') || '<p class="muted">Aucune bouteille ne correspond.</p>');
+  }).join('') || (rech.pots.length ? '' : '<p class="muted">Aucune bouteille ne correspond.</p>')) + (rech.pots.length ? `<h3>Conserves</h3>${lignesPots(rech.pots)}` : '');
 }
 function allerCase(k) {
   const [ray, face, col, niv] = k.split('|'), r = rayById(ray);
@@ -2202,7 +2254,11 @@ function rSol(occ, rech) {
     if (d.moved && d.nx != null) { d.r.x = d.nx; d.r.y = d.ny; sauver(); }
     else if (dernierClic.id === d.r.id && Date.now() - dernierClic.t < 450) { rayOuvert = d.r.id; faceSel = 'A'; compSel = null; }   // double clic : ouvrir
     dernierClic = { id: d.moved ? null : d.r.id, t: Date.now() };
-    raySel = d.r.id; rCave();
+    const cote = (x, k) => (x.rot % 180 ? k : !k) ? x.largeur : x.profondeur, croise = (a, b, k, n) => Math.min(a[k] + cote(a, n), b[k] + cote(b, n)) - Math.max(a[k], b[k]) > .02;
+    const pile = etat.rayonnages.filter(x => x.alt != null && d.r.alt != null && x.salle === d.r.salle && croise(x, d.r, 'x', false) && croise(x, d.r, 'y', true)), ip = pile.findIndex(x => x.id === raySel);
+    if (rayOuvert && ip >= 0) rayOuvert = raySel;   // double toucher : ouvre celui qui est choisi
+    else raySel = !d.moved && ip >= 0 ? pile[(ip + 1) % pile.length].id : d.r.id;
+    rCave();
   };
 }
 let dernierClic = { id: null, t: 0 };
@@ -2265,12 +2321,12 @@ function rPanneau(occ) {
   };
 }
 function champsCase(c, prefixe) {
-  return `<label class="wide">Type de case<select data-${prefixe}="type">${Object.entries(TYPES_CASE).filter(([k]) => k === 'alveoles' || k === 'casier').map(([k, l]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  return `<label class="wide">Type de case<select data-${prefixe}="type">${Object.entries(TYPES_CASE).filter(([k]) => k === 'alveoles' || k === 'casier' || ((k === 'objets' || k === 'coffret') && (c.type === k || etat.rayonnages.some(r => r.tablettes)))).map(([k, l]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     ${c.type === 'alveoles' ? `<label>Bouteilles côte à côte<input data-${prefixe}="cap" type="number" min="1" max="24" value="${c.cap || 1}"></label>
       <label>Bouteilles l'une derrière l'autre<input data-${prefixe}="prof" type="number" min="1" max="4" value="${c.prof || 1}"></label>`
     : c.type === 'caisse' ? `<label>Caisses par case<input data-${prefixe}="nb" type="number" min="1" max="20" value="${c.nb || 1}"></label>
       <label>Bouteilles par caisse<input data-${prefixe}="cap" type="number" min="1" max="24" value="${c.cap || 6}"></label>`
-    : `<label>Capacité (bouteilles)<input data-${prefixe}="cap" type="number" min="1" max="500" value="${c.cap || 12}"></label>`}`;
+    : c.type === 'objets' ? '' : `<label>Capacité (bouteilles)<input data-${prefixe}="cap" type="number" min="1" max="500" value="${c.cap || 12}"></label>`}`;
 }
 function lireCase(el, prefixe, base) {
   const c = { ...base };
@@ -2284,19 +2340,22 @@ function panneauRayon(el) {
   const sf = etat.salles.find(x => x.id === r.salle), seul = sf?.type === 'frigo';   // frigo à part (cuisine, garage) : ni pièce, ni placement
   const ca = r.style === 'caisse', deco = r.style === 'tonneau', libre = ca || deco;   // caisse posée (pile) / tonneau de décor
   el.innerHTML =`<div class="row" style="justify-content:space-between"><h3 style="margin:0">${deco ? 'Tonneau' : ca ? 'Caisse' : 'Rayonnage'} ${esc(r.code)}</h3>${deco ? '' : '<button class="small primary" id="ouvrirRay">Voir de face</button>'}</div>
-    <p class="hint">${deco ? 'Décor : il se place sur le plan, sans bouteilles.' : `${occRay(r)}/${capaRay(r)} bouteilles · ${ca ? r.niveaux + ' caisse' + (r.niveaux > 1 ? 's empilées' : '') + texteCouv(r) : r.colonnes * r.niveaux * r.faces + ' cases'}`}</p>
+    <p class="hint">${deco ? 'Décor : il se place sur le plan, sans bouteilles.' : `${occRay(r)}/${capaRay(r)} bouteilles · ${ca ? r.niveaux + ' caisse' + (r.niveaux > 1 ? 's empilées' : '') + texteCouv(r) : (r.tablettes ? [...casesDe(r)].length : r.colonnes * r.niveaux * r.faces) + ' cases'}`}</p>
     <div class="fgrid etroit">
       <label>${r.faces > 1 && !fr ? 'Code côté 1' : 'Code'}<input data-r="code" value="${esc(r.code)}"></label>
       ${r.faces > 1 && !fr ? `<label>Code côté 2<input data-r="codeB" value="${esc(r.codeB || '')}" placeholder="${esc(r.code)}/2"></label>` : ''}
-      ${fr || libre ? '' : `<label>Faces<select data-r="faces"><option value="1" ${r.faces === 1 ? 'selected' : ''}>1 (contre un mur)</option><option value="2" ${r.faces === 2 ? 'selected' : ''}>2 (dos à dos)</option></select></label>`}
-      ${libre ? '' : `<label>${fr ? 'Bouteilles par clayette' : 'Cases en largeur'}<input data-r="colonnes" type="number" min="1" max="60" value="${r.colonnes}"></label>`}
-      ${deco ? '' : `<label>${fr ? 'Clayettes' : ca ? 'Caisses empilées' : 'Cases en hauteur'}<input data-r="niveaux" type="number" min="1" max="${ca ? 12 : 40}" value="${r.niveaux}"></label>`}
+      ${fr || libre || r.tablettes ? '' : `<label>Faces<select data-r="faces"><option value="1" ${r.faces === 1 ? 'selected' : ''}>1 (contre un mur)</option><option value="2" ${r.faces === 2 ? 'selected' : ''}>2 (dos à dos)</option></select></label>`}
+      ${r.tablettes ? `<label class="wide">Tablettes : une ligne par colonne, hauteurs en cm depuis le bas du meuble<textarea data-r="tablettes" rows="${r.colonnes}">${esc(r.tablettes.join('\n'))}</textarea></label>` : ''}
+      ${r.alt != null ? `<label>Bas du meuble (m du sol)<input data-r="alt" type="number" min="0" step="0.01" value="${r.alt}"></label>` : ''}
+      ${libre || r.tablettes ? '' : `<label>${fr ? 'Bouteilles par clayette' : 'Cases en largeur'}<input data-r="colonnes" type="number" min="1" max="60" value="${r.colonnes}"></label>`}
+      ${deco || r.tablettes ? '' : `<label>${fr ? 'Clayettes' : ca ? 'Caisses empilées' : 'Cases en hauteur'}<input data-r="niveaux" type="number" min="1" max="${ca ? 12 : 40}" value="${r.niveaux}"></label>`}
       <label ${ca ? 'hidden' : ''}>Longueur (m)<input data-r="largeur" type="number" min="0.2" step="0.05" value="${r.largeur}"></label>
       <label ${ca ? 'hidden' : ''}>Profondeur (m)<input data-r="profondeur" type="number" min="0.1" step="0.05" value="${r.profondeur}"></label>
       <label ${ca ? 'hidden' : ''}>Hauteur (m)<input data-r="hauteur" type="number" min="0.2" step="0.05" value="${r.hauteur}"></label>
-      ${ca ? `<label class="wide">Format<select data-r="format">${Object.entries(CAISSES).map(([k, f]) => `<option value="${k}" ${formatCaisse(r) === f ? 'selected' : ''}>${f.nom} · ${Math.round(f.L * 100)} × ${Math.round(f.P * 100)} × ${Math.round(f.H * 100)} cm</option>`).join('')}</select></label>` : ''}
+      ${r.format === 'mesure' ? `<label class="wide">Bouteilles dans la caisse<input data-r="capCaisse" type="number" min="1" max="60" value="${r.defaut.cap}"></label>` : ''}
+      ${ca ? `<label class="wide">Format<select data-r="format">${r.format === 'mesure' ? `<option value="mesure" selected>Sur mesure · ${Math.round(r.largeur * 100)} × ${Math.round(r.profondeur * 100)} × ${Math.round(r.hc * 100)} cm</option>` : ''}${Object.entries(CAISSES).map(([k, f]) => `<option value="${k}" ${formatCaisse(r) === f ? 'selected' : ''}>${f.nom} · ${Math.round(f.L * 100)} × ${Math.round(f.P * 100)} × ${Math.round(f.H * 100)} cm</option>`).join('')}</select></label>` : ''}
       ${STYLES[r.style]?.libre && !STYLES[r.style].deco ? (o => `<label class="wide">Posée sur<select data-r="pose"><option value="0">le sol</option>${o ? Array.from({ length: o.niveaux }, (_, i) => o.niveaux - i).map(v => `<option value="${v}" ${r.pose === v ? 'selected' : ''}>${esc(o.code)}, niveau ${numNiv(o, v)}</option>`).join('') : ''}</select></label>`)(sousRay(r)) : ''}
-      ${STYLES[r.style]?.deco ? '' : `<label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).filter(([, x]) => !x.deco).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>`}
+      ${STYLES[r.style]?.deco || r.tablettes ? '' : `<label class="wide">Modèle<select data-r="style">${Object.entries(STYLES).filter(([, x]) => !x.deco).map(([k, x]) => `<option value="${k}" ${r.style === k ? 'selected' : ''}>${x.nom}</option>`).join('')}</select></label>`}
       ${seul ? '' : `<label class="wide">Pièce<select data-r="salle">${etat.salles.filter(s => s.type !== 'frigo').map(s => `<option value="${s.id}" ${s.id === r.salle ? 'selected' : ''}>${esc(s.nom)}</option>`).join('')}</select></label>`}
     </div>
     ${fr || libre ? '<div id="defCase" hidden></div>'
@@ -2312,9 +2371,18 @@ function panneauRayon(el) {
     const pris = v => etat.rayonnages.some(x => (x !== r && x.code === v) || x.codeB === v) || (k === 'codeB' && v === r.code);   // un code ne sert qu'une fois, côtés compris
     if (k === 'code') { const v = i.value.trim().toUpperCase(); if (v && !pris(v)) r.code = v; else alert('Code vide ou déjà utilisé.'); }
     else if (k === 'codeB') { const v = i.value.trim().toUpperCase(); if (!v || v === r.codeB) r.codeB = v; else if (!pris(v)) r.codeB = v; else alert('Code déjà utilisé.'); }
+    else if (k === 'alt') r.alt = Math.max(0, num(i.value) ?? r.alt);
+    else if (k === 'tablettes') {
+      const l = i.value.replace(/\n+$/, '').split('\n').map(x => x.trim()), hs = l.map(x => x.split(/\s+/).filter(Boolean).map(y => num(y)));
+      if (l.length !== r.colonnes || hs.some(t => t.some((y, j) => !(y > (j ? t[j - 1] : 0) && y < r.hauteur * 100)))) { alert(`Il faut ${r.colonnes} lignes, avec des hauteurs croissantes, en cm, plus petites que la hauteur du meuble.`); i.value = r.tablettes.join('\n'); return; }
+      const dn = Math.max(...hs.map(t => t.length)) + 1 - r.niveaux; r.tablettes = l; r.niveaux += dn;   // les niveaux se comptent du haut : on décale les numéros internes
+      if (dn) { etat.vins.forEach(v => v.positions.forEach(p => { if (p.ray === r.id) p.niv += dn; })); r.cases = Object.fromEntries(Object.entries(r.cases).map(([c, x]) => { const [f, a, b] = c.split('-'); return [`${f}-${a}-${+b + dn}`, x]; })); }
+      lesPots(r).forEach(p => { let [f, a, b] = p.c.split('-'); b = +b + dn; while (absente(r, +a, b) && b < r.niveaux) b++; p.c = `${f}-${a}-${b}`; });
+    }
     else if (k === 'salle') r.salle = i.value;
     else if (k === 'pose') r.pose = +i.value;
-    else if (k === 'format') regleCaisse(r, i.value);
+    else if (k === 'format') { if (i.value !== 'mesure') regleCaisse(r, i.value); }
+    else if (k === 'capCaisse') r.defaut = { ...r.defaut, cap: Math.min(60, Math.max(1, parseInt(i.value) || r.defaut.cap)) };
     else if (k === 'style') { r.style = i.value; if (r.style === 'frigo' || STYLES[r.style].libre) { r.faces = 1; r.defaut = { ...STYLES[r.style].defaut }; }
       if (STYLES[r.style].libre) { r.colonnes = 1; if (STYLES[r.style].deco) r.niveaux = 1; r.largeur = STYLES[r.style].pasL; r.profondeur = STYLES[r.style].D; r.hauteur = hauteurDefaut(r); if (r.style === 'caisse') regleCaisse(r, '6c'); } }
     else if (k === 'largeur' || k === 'profondeur' || k === 'hauteur') r[k] = Math.max(.1, num(i.value) || r[k]);
@@ -2327,11 +2395,11 @@ function panneauRayon(el) {
   $('#defCase').onchange = () => { r.defaut = lireCase($('#defCase'), 'd', r.defaut); signalerPerte(); sauver(); rCave(); };
   if (!deco) $('#ouvrirRay').onclick = () => { rayOuvert = r.id; faceSel = 'A'; compSel = null; rCave(); };
   if (!seul) $('#rotRay').onclick = () => { r.rot = (r.rot + 90) % 360; const s = etat.salles.find(x => x.id === r.salle), [w, h] = dimsSol(r); r.x = Math.min(r.x, Math.max(0, s.largeur - w)); r.y = Math.min(r.y, Math.max(0, s.profondeur - h)); sauver(); rCave(); };
-  if (!seul) $('#dupRay').onclick = () => { const c = nouveauRayonnage(etat, { ...JSON.parse(JSON.stringify(r)), id: uid(), code: prochainCode(STYLES[r.style]?.prefixe), codeB: '', x: r.x + .2, y: r.y + .2 }); raySel = c.id; sauver(); rCave(); };
+  if (!seul) $('#dupRay').onclick = () => { const c = nouveauRayonnage(etat, { ...JSON.parse(JSON.stringify(r)), id: uid(), code: prochainCode(STYLES[r.style]?.prefixe), codeB: '', ...(r.pots ? { pots: {} } : {}), x: r.x + .2, y: r.y + .2 }); raySel = c.id; sauver(); rCave(); };
   if (!deco) $('#etqRay').onclick = () => etiquettes([r]);
   $('#supRay').onclick = () => {
     const n = occRay(r);
-    if (!confirm(`Supprimer ${seul ? `la cave frigo « ${sf.nom} »` : `le rayonnage ${r.code}`} ?${n ? ` Ses ${n} bouteilles restent dans « Mes vins », à ranger.` : ''}`)) return;
+    if (!confirm(`Supprimer ${seul ? `la cave frigo « ${sf.nom} »` : `le rayonnage ${r.code}`} ?${n ? ` Ses ${n} bouteilles restent dans « Mes vins », à ranger.` : ''}${lesPots(r).length ? ' Ses conserves notées seront effacées.' : ''}`)) return;
     etat.vins.forEach(v => v.positions = v.positions.filter(p => p.ray !== r.id));
     etat.rayonnages = etat.rayonnages.filter(x => x !== r); raySel = null; rayOuvert = null;
     if (seul && !etat.rayonnages.some(x => x.salle === sf.id)) { etat.salles = etat.salles.filter(x => x !== sf); salleSel = null; }
@@ -2340,13 +2408,14 @@ function panneauRayon(el) {
 }
 // corriger la case choisie d'un cran (Félix, 28/12/2026 : sur téléphone les cases sont petites sous le doigt) ; niveau +1 = au-dessus, colonne -1 = à gauche sur les deux faces
 function pasCase(r, face, col, niv) {
-  const b = (t, dc, dn, nom) => { const ok = col + dc >= 1 && col + dc <= r.colonnes && niv + dn >= 1 && niv + dn <= r.niveaux;
+  const b = (t, dc, dn, nom) => { const ok = col + dc >= 1 && col + dc <= r.colonnes && niv + dn >= 1 && niv + dn <= r.niveaux && !(dn && absente(r, col, niv + dn));
     return `<button class="small" data-pas="${dc},${dn}" ${ok ? '' : 'disabled'} aria-label="${nom}">${t}</button>`; };
   return `<div class="case-pas" role="group" aria-label="Corriger la case">${b('◀', -1, 0, 'Case à gauche')}${b('▲', 0, 1, 'Case au-dessus')}${b('▼', 0, -1, 'Case en dessous')}${b('▶', 1, 0, 'Case à droite')}</div>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-pas]'); if (!b || !compSel) return;
   const [dc, dn] = b.dataset.pas.split(',').map(Number); compSel = { ...compSel, col: compSel.col + dc, niv: compSel.niv + dn };
+  { const r = rayById(rayOuvert); while (r && absente(r, compSel.col, compSel.niv) && compSel.niv < r.niveaux) compSel.niv++; }   // colonne voisine plus courte : sa case du bas
   if (typeof G3 !== 'undefined' && G3.el) { if (G3.anim) terminerAnim3D(); if (deuxTemps()) G3.sansCamera = true; }   // la caméra ne bouge pas : seule la case surlignée change
   rCave();
 });
@@ -2376,14 +2445,42 @@ function resumeConsult(el, occ) {   // ma cave : état de la pièce ou du rayonn
 let filtreCave = { liste: 'ray', occ: 'occupes', coul: '', ph: '' };
 const pl = (n, mot, mots = mot + 's') => `${n.toLocaleString('fr-FR')} ${n > 1 ? mots : mot}`;
 const codeRay = r => r.faces > 1 && r.codeB ? `${r.code} / ${r.codeB}` : r.code;   // un dos à dos à deux codes se lit sous ses deux noms, comme dans la 3D
+// Cave préparée (Félix, 31/12/2026 : « qu'il n'ait qu'à mettre "charger la cave préparée" […] c'est un one shot ») :
+// supports.js pose window.cavePreparee = { nom, lire } sur une cave à soi, sans vin ni rayonnage, pour laquelle Félix a déposé un modèle.
+// lire() relit le serveur et échoue (« hors-ligne », « non-vide ») : tant qu'elle n'a pas tout rendu, rien n'est touché ici.
+function rPreparee() {
+  const el = $('#preparee'), on = !!window.cavePreparee && (vue === 'dash' || vue === 'cave');
+  el.hidden = !on; if (!on || el.innerHTML) return;
+  el.innerHTML = `<h2>Votre cave est prête</h2><p>Les rayonnages sont déjà installés, il ne reste qu\'à y ranger vos bouteilles.</p>
+    <button class="primary" id="chargerPrep">Charger la cave préparée</button><p id="prepMsg" role="status"></p>`;
+  $('#chargerPrep').onclick = async e => {
+    const b = e.target, msg = $('#prepMsg'); b.disabled = true; msg.textContent = 'Chargement…';
+    try { poserModele(await window.cavePreparee.lire()); }
+    catch (x) {
+      console.warn('cave préparée', x);
+      msg.textContent = x.message === 'non-vide' ? 'Cette cave contient déjà des vins ou des rayonnages : rien n\'a été changé.'
+        : x.message === 'hors-ligne' || /unavailable/.test(x.code) ? 'Pas de réseau : rien n\'a été chargé. Réessayez une fois connecté.' : 'Le chargement n\'a pas abouti : rien n\'a été changé. Réessayez.';
+    }
+    b.disabled = false;
+  };
+}
+function poserModele(d) {
+  if (d?.modele !== 'ma-cave' || !d.salles?.length || !d.rayonnages?.length) throw Error('modèle illisible');
+  if (etat.rayonnages.length || etat.vins.length) throw Error('non-vide');
+  etat.salles = d.salles; etat.rayonnages = d.rayonnages; etat.textures = { ...etat.textures, ...(d.textures || {}) }; etat.reglages = { ...etat.reglages, ...(d.reglages || {}) };
+  etat.prepareeFaite = true; window.cavePreparee = null;   // synchronisé : plus jamais proposé, sur aucun appareil
+  salleSel = etat.salles[0].id; raySel = rayOuvert = compSel = null; sauver(); aller('cave');
+}
 function vueCave(el, s) {
   const F = filtreCave, rs = etat.rayonnages.filter(x => x.salle === s.id && x.style !== 'tonneau');
   const occ = new Map(rs.map(r => [r.id, occRay(r)])), n = rs.reduce((a, r) => a + occ.get(r.id), 0), cap = rs.reduce((a, r) => a + capaRay(r), 0);
   const ici = new Set(rs.map(r => r.id)), aRanger = etat.vins.filter(v => nonRangees(v) > 0);
   const vins = etat.vins.map(v => ({ v, pos: v.positions.filter(p => ici.has(p.ray)) })).filter(x => x.pos.length);
   const puce = (k, val, txt, nb) => `<button class="puce${F[k] === val ? ' on' : ''}" data-f="${k}" data-val="${val}">${txt}${nb != null ? ` <small>${nb}</small>` : ''}</button>`;
+  const pots = rs.flatMap(r => lesPots(r).map(p => ({ r, p }))), conserves = pots.length || rs.some(r => Object.values(r.cases).some(c => c.type === 'objets'));
   let corps;
-  if (F.liste === 'ray') {
+  if (F.liste === 'pots' && conserves) corps = `<div class="liste-cave">${lignesPots(pots) || '<p class="muted">Aucune conserve notée. Touchez une case à conserves, puis « Ajouter une conserve ».</p>'}</div>`;
+  else if (F.liste !== 'vins') {
     const vides = rs.filter(r => !occ.get(r.id)).length, liste = rs.filter(r => F.occ === 'tous' || (F.occ === 'vides') === !occ.get(r.id))
       .sort((a, b) => F.occ === 'occupes' ? occ.get(b.id) - occ.get(a.id) : a.code.localeCompare(b.code, 'fr', { numeric: true }));
     corps = `<div class="puces">${puce('occ', 'occupes', 'Occupés', rs.length - vides)}${puce('occ', 'vides', 'Vides', vides)}${puce('occ', 'tous', 'Tous', rs.length)}</div>
@@ -2406,7 +2503,7 @@ function vueCave(el, s) {
   }
   el.innerHTML = `<div class="vue-cave"><div class="vc-tete"><h3>${esc(s.nom)}</h3><p><b>${pl(n, 'bouteille')}</b> · ${pl(cap - n, 'place libre', 'places libres')}</p>
       ${aRanger.length ? `<button class="vc-ranger" data-ranger="${aRanger[0].id}">${pl(aRanger.reduce((a, v) => a + nonRangees(v), 0), 'bouteille')} à ranger →</button>` : ''}</div>
-    <div class="onglets-vc">${[['ray', 'Rayonnages'], ['vins', 'Vins']].map(([k, t]) => `<button data-f="liste" data-val="${k}" class="${F.liste === k ? 'on' : ''}">${t}</button>`).join('')}</div>${corps}</div>`;
+    <div class="onglets-vc">${[['ray', 'Rayonnages'], ['vins', 'Vins'], ...(conserves ? [['pots', 'Conserves']] : [])].map(([k, t]) => `<button data-f="liste" data-val="${k}" class="${F.liste === k ? 'on' : ''}">${t}</button>`).join('')}</div>${corps}</div>`;
   el.firstElementChild.onclick = e => {   // sur le contenu, pas sur #cavePanel : les autres panneaux qu'il affiche gardent leurs propres clics
     const b = e.target.closest('[data-f],[data-ouvrir],[data-go],[data-ranger]'); if (!b) return;
     if (b.dataset.f) { F[b.dataset.f] = b.dataset.val; vueCave(el, s); }
@@ -2450,7 +2547,7 @@ function panneauCase0(el, occ) {
         <div class="row" style="gap:6px">${Object.entries(CAISSES).map(([k, f]) => `<button class="small" data-caisse="${k}">📦 ${f.nom}</button>`).join('')}</div>` : ''}</details>`;
   if (!document.body.classList.contains('implant')) {   // Ma cave (Félix, 20/12/2026 : « simple, clair, précis, pas de blabla ») : l'adresse, ce qu'il y a dedans, les gestes
     const nb = cont.length, plusieurs = cap > 1;
-    h = `<div class="case-tete"><span class="code">${esc(codeCase(r, face, col, niv))}</span><span>${nb ? (plusieurs ? `${nb} / ${cap} bouteilles` : '1 bouteille') :plusieurs ? 'Vide · ' + cap + ' places' : 'Vide'}</span></div>${pasCase(r, face, col, niv)}`;
+    h = `<div class="case-tete"><span class="code">${esc(codeCase(r, face, col, niv))}</span><span>${nb ? (plusieurs ? `${nb} / ${cap} bouteilles` : '1 bouteille') :cfg.type === 'objets' ? pluriel(potsDe(r, face, col, niv).reduce((a, p) => a + p.q, 0), 'conserve') : plusieurs ? 'Vide · ' + cap + ' places' : 'Vide'}</span></div>${pasCase(r, face, col, niv)}`;
     if (deplacement) h += `<p><button class="primary" id="deposer" ${lib.length ? '' : 'disabled'}>Déposer ici</button> ${lib.length ? '' : '<span class="muted">case pleine</span>'}</p>`;
     h += Object.entries(grp).map(([id, ps]) => { const v = vinById(id), pl = cfg.type !== 'casier' ? ps.map(p => libPos(cfg, p.pos)).filter(Boolean).join(', ') : '';
       return `<div class="case-vin"><div class="res-titre">${dot(v.couleur)}${lienVin(v)}${ps.length > 1 ? '<span>&nbsp;×' + ps.length + '</span>' : ''}</div>${pl ? `<span class="muted">${esc(pl)}</span>` : ''}
@@ -2463,7 +2560,8 @@ function panneauCase0(el, occ) {
     }
     h += '<div id="cfgCase" hidden></div>';
   }
-  el.innerHTML = h;
+  h += htmlPots(r, face, col, niv);
+  el.innerHTML = h; brancherPots(r, face, col, niv);
   el.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
     const v = vinById(b.dataset.v), p = grp[v.id][grp[v.id].length - 1];   // la plus en arrière / la dernière
     const pAvant = grp[v.id][0];
@@ -2737,7 +2835,7 @@ function init3D() {
   G3.ren = ren;
   const pm = new T.PMREMGenerator(ren); scene.environment = pm.fromScene(sceneStudio(), .04).texture; pm.dispose();
   // ambiance de cave : peu de lumière d'ensemble, ce sont les ampoules qui font des flaques chaudes
-  scene.add(new T.HemisphereLight(0xffe6c8, 0x120c09, .12));
+  scene.add(G3.hemi = new T.HemisphereLight(0xffe6c8, 0x120c09, .12));
   const sun = new T.DirectionalLight(0xffe2c4, .85); sun.castShadow = true; const tOmbre = matchMedia('(pointer: coarse)').matches ? 2048 : 4096; sun.shadow.mapSize.set(tOmbre, tOmbre);   // téléphone : 16 Mo au lieu de 64
   sun.shadow.bias = -.00025; sun.shadow.normalBias = .012; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
@@ -2859,13 +2957,31 @@ function redim3D() {
 }
 
 /* ---------- géométrie d'un rayonnage ---------- */
-function geoRay(r) {
+const EP_T = .018;   // épaisseur des tablettes et des montants (m)
+// bouteilles empilées dans une case de casier à tablettes : rangées pleines posées en quinconce (photos du 28/12/2026), pas la pyramide 3-2-3
+function pileT(g, c, niv, cm) {   // cm : diamètre des bouteilles de la case (8.8 = champagnes)
+  const w = g.lw(c) - EP_T, h = g.hc(c, niv) - EP_T, d = cm ? cm / 100 : .076, per = Math.max(1, Math.floor((w + .002) / d)), jeu = Math.max(0, Math.min(w - per * d, d / 2)), pas = Math.sqrt(d * d - jeu * jeu);
+  return { w, h, d, per, jeu, pas, n: Math.max(1, Math.floor((h - d) / pas + .001) + 1) };
+}
+function capAuto(r, col, niv, cfg) { if (!r.tablettes || cfg.type !== 'casier' || cfg.cap) return cfg; const p = pileT(geoRay(r), col, niv, cfg.d); return { ...cfg, cap: p.per * p.n }; }   // capacité non saisie : ce qui tient entre les deux tablettes
+function geoRay(r) { return r.tablettes || r.alt != null ? geoMeuble(r) : geoRay0(r); }
+function geoMeuble(r) {   // meuble en étages : bas du meuble à r.alt du sol, colonnes et tablettes inégales, bouteilles qui dépassent de r.sortie
+  const g = geoRay0(r), tb = !!r.tablettes; g.sortie = r.sortie || .012; g.alt = r.alt || 0; g.tb = tb;
+  if (tb) { g.base = r.socle || .025; g.top = .025; } else if (g.st === 'encoches') { g.base = .005; g.top = .01; }
+  g.ch = (g.H - g.base - g.top) / r.niveaux; g.yb = niv => g.base + (niv - 1) * g.ch;
+  if (!tb) return g;
+  const x0 = [0]; for (let c = 0; c < r.colonnes; c++) x0.push(x0[c] + (r.largeurs ? r.largeurs[c] / 100 : g.cw));
+  const y = (c, k) => { const t = tablettes(r, c); return k <= 0 ? g.base : k > t.length ? g.H - g.top + EP_T : t[k - 1]; }, rang = (c, niv) => niv - 1 - (r.niveaux - 1 - tablettes(r, c).length);   // dessus de tablette sous et sur la case
+  return Object.assign(g, { x0, rang, lw: c => x0[c] - x0[c - 1], yb: (niv, c = 1) => y(c, rang(c, niv)) - EP_T / 2, hc: (c, niv) => y(c, rang(c, niv) + 1) - y(c, rang(c, niv)),
+    cx: (f, c) => (f === 'B' ? -1 : 1) * (-g.L / 2 + (x0[c - 1] + x0[c]) / 2) });
+}
+function geoRay0(r) {
   const st = STYLES[r.style] ? r.style : 'bois', libre = STYLES[st].libre;
   const base = libre ? 0 : st === 'encoches' ? .05 : st === 'metal' ? .04 : st === 'frigo' ? .12 : .08, top = libre ? 0 : st === 'encoches' || st === 'metal' ? .02 : st === 'frigo' ? .07 : .04;
   const L = r.largeur, D = r.profondeur, H = Math.max(r.hauteur || 1, base + top + .1), cw = L / r.colonnes, ch = (H - base - top) / r.niveaux;
   return { st, base, top, L, D, H, cw, ch, dF: r.faces > 1 ? D / 2 : D,
     n: f => f === 'B' ? -1 : 1, fz: f => (f === 'B' ? -1 : 1) * D / 2,
-    cx: (f, c) => (f === 'B' ? -1 : 1) * (-L / 2 + (c - .5) * cw), yb: niv => base + (niv - 1) * ch };
+    cx: (f, c) => (f === 'B' ? -1 : 1) * (-L / 2 + (c - .5) * cw), yb: niv => base + (niv - 1) * ch, lw: () => cw, hc: () => ch, sortie: .012, alt: 0 };
 }
 // caisse posée sur un rayonnage (Félix, 21/12/2026) : r.pose = niveau interne (1 = bas) du rayonnage qui est sous son centre sur le plan ; 0 ou absent = au sol. Seulement crémaillère, étagère et métal : une caisse n'entre pas dans un casier
 function sousRay(r) {
@@ -2873,9 +2989,10 @@ function sousRay(r) {
   return etat.rayonnages.find(o => o !== r && o.salle === r.salle && ['encoches', 'etagere', 'metal'].includes(o.style) &&(([a, b]) => x > o.x && x < o.x + a && y > o.y && y < o.y + b)(dimsSol(o)));
 }
 function hautPose(r) {
+  if (r.alt) return r.alt;   // meuble en étages
   const o = r.pose && STYLES[r.style]?.libre && sousRay(r); if (!o) return 0;
   const g = geoRay(o), v = Math.min(r.pose, o.niveaux);
-  return g.st === 'encoches' ? g.yb(v) + TRAV.h : fondCase(g, v);   // crémaillère : sur le dessus des traverses, pas dans les creux
+  return g.alt + (g.st === 'encoches' ? g.yb(v) + TRAV.h : fondCase(g, v));   // crémaillère : sur le dessus des traverses, pas dans les creux
 }
 // cases recouvertes par les caisses (Félix, 24/12/2026) : une caisse prend sa vraie place sur ou sous un rayonnage, les cases qu'elle touche n'ont plus de place.
 // Calculé une fois par tâche (la carte est jetée à la fin de la tâche en cours) ; var : cfgCase peut être appelé avant ce script (migration au chargement)
@@ -2887,14 +3004,14 @@ function couverture() {
     if (c.style !== 'caisse') continue;
     const [w, h] = dimsSol(c), y0 = hautPose(c), y1 = y0 + (c.hauteur || formatCaisse(c).H), e = .01;
     for (const o of etat.rayonnages) {
-      if (o === c || o.salle !== c.salle || STYLES[o.style]?.libre || o.style === 'frigo') continue;
+      if (o === c || o.salle !== c.salle || STYLES[o.style]?.libre || o.style === 'frigo' || o.tablettes) continue;   // raccourci : une caisse n'entre pas dans un casier à tablettes
       const pts = [[c.x, c.y], [c.x + w, c.y], [c.x, c.y + h], [c.x + w, c.y + h]].map(([x, y]) => versLocal(o, x, y)), xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs), g = geoRay(o);
       if (x1 < -g.L / 2 + e || x0 > g.L / 2 - e || z1 < -g.D / 2 + e || z0 > g.D / 2 - e) continue;
       for (const f of facesDe(o)) {
         if (o.faces > 1 && (f === 'A' ? z1 < e : z0 > -e)) continue;
         const [a, b] = f === 'A' ? [x0, x1] : [-x1, -x0], c0 = Math.max(1, Math.floor((a + g.L / 2 + e) / g.cw) + 1), c1 = Math.min(o.colonnes, Math.ceil((b + g.L / 2 - e) / g.cw));
-        for (let niv = 1; niv <= o.niveaux; niv++) { const fc = fondCase(g, niv); if (fc < y1 - e && fc + .08 > y0 + .005) for (let col = c0; col <= c1; col++) { const key = ck(o.id, f, col, niv); m.has(key) ? m.get(key).push(c) : m.set(key, [c]); } }   // .08 : diamètre d'une bouteille ; une case large (étagère) peut porter plusieurs caisses
+        for (let niv = 1; niv <= o.niveaux; niv++) { const fc = g.alt + fondCase(g, niv); if (fc < y1 - e && fc + .08 > y0 + .005) for (let col = c0; col <= c1; col++) { const key = ck(o.id, f, col, niv); m.has(key) ? m.get(key).push(c) : m.set(key, [c]); } }   // .08 : diamètre d'une bouteille ; une case large (étagère) peut porter plusieurs caisses
       }
     }
   }
@@ -2946,11 +3063,18 @@ function traverseEncochee(r, g) {   // planche dont le bord haut est découpé d
   sh.lineTo(-L / 2, h); sh.closePath();
   return new T.ExtrudeGeometry(sh, { depth: TRAV.ep, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -TRAV.ep / 2);
 }
-function fondCase(g, niv) { const y = g.yb(niv); return g.st === 'caisse' ? y : g.st === 'bois' ? y + .009 : g.st === 'pierre' ? y + .025 : g.st === 'encoches' ? y + TRAV.h - TRAV.creux : y + .0125; }
+function fondCase(g, niv, col) { const y = g.yb(niv, col); return g.st === 'caisse' ? y : g.st === 'bois' ? y + .009 : g.st === 'pierre' ? y + .025 : g.st === 'encoches' ? y + TRAV.h - TRAV.creux : y + .0125; }
 
 function structure3D(r, g, M) {
   const { st, L, D, H, cw, ch, base, top } = g, Hu = H - base - top, faces = r.faces > 1 ? ['A', 'B'] : ['A'];
-  if (st === 'bois' || st === 'pierre') {
+  if (r.alt != null && !g.tb && !STYLES[g.st].libre) { G3.mat.ombreDos ||= new THREE.MeshBasicMaterial({ color: 0x0d0906, transparent: true, opacity: .72, depthWrite: false }); boite('ombreDos', M, 0, H / 2, -D / 2 + .004, L, H, .002); }
+  if (g.tb) {   // casier à tablettes inégales : montants, tablettes colonne par colonne, fond et socle du même bois
+    boite('bois', M, 0, H - top / 2, 0, L + EP_T, top, D); boite('bois', M, 0, base - EP_T / 2, 0, L, EP_T, D - .002);
+    if (base > .03) boite('bois', M, 0, (base - EP_T) / 2, -.02, L, base - EP_T, D - .045);
+    g.x0.forEach((x, i) => boite('boisV', M, -L / 2 + x + (i ? i === r.colonnes ? -EP_T / 4 : 0 : EP_T / 4), (H - top) / 2, .001, EP_T * (i % r.colonnes ? 1 : 1.5), H - top, D));
+    for (let c = 1; c <= r.colonnes; c++) for (const y of tablettes(r, c)) boite('bois', M, g.cx('A', c), y - EP_T / 2, -.004, g.lw(c) - EP_T, EP_T, D - .008);
+    boite('bois', M, 0, H / 2, -D / 2 + .005, L, H - top, .008);
+  } else if (st === 'bois' || st === 'pierre') {
     const t = st === 'pierre' ? .05 : .018;
     boite('fonce', M, 0, base / 2, 0, L + t * 2, base, D);
     boite(st, M, 0, H - top / 2, 0, L + t * 2, top, D + .01);
@@ -2960,10 +3084,10 @@ function structure3D(r, g, M) {
   } else if (st === 'encoches') {
     // un rayonnage = une travée entre deux poteaux : poteaux aux deux bouts seulement, une traverse d'un seul tenant par niveau (avant / arrière)
     const pas = r.colonnes, zsP = r.faces > 1 ? [D / 2 - .02, 0, -D / 2 + .02] : [D / 2 - .02, -D / 2 + .02];
-    for (let i = 0; i <= r.colonnes; i++) if (i % pas === 0 || i === r.colonnes) for (const z of zsP) boite('boisV', M, -L / 2 + i * cw, H / 2, z, .038, H, .038);
+    for (let i = 0; i <= r.colonnes; i++) if (i % pas === 0 || i === r.colonnes) if (i || !r.mitoyen) for (const z of r.alt != null ? [D / 2 - .042, -D / 2 + .02] : zsP) boite('boisV', M, -L / 2 + i * cw, H / 2, z, .038, H, .038);   // mitoyen : le poteau de gauche est celui de la travée voisine
     L3.geoT = traverseEncochee(r, g);
     for (const f of faces) {
-      const n = g.n(f), fz = g.fz(f), zs = [fz - n * .045, fz - n * (Math.min(g.dF, .32) - .045)];
+      const n = g.n(f), fz = g.fz(f), zs = [fz - n * (r.alt != null ? .012 : .045), fz - n * (Math.min(g.dF, .32) - .045)];
       for (let j = 0; j < r.niveaux; j++) for (const z of zs) L3.traverses.push({ m: mloc(M, 0, base + j * ch, z, 1, 1, 1) });
     }
   } else if (st === 'metal') {
@@ -3004,7 +3128,12 @@ function structure3D(r, g, M) {
     const T = THREE, R = Math.min(L, D) / 2, bombe = k => .84 + .16 * (1 - k * k);   // rayon relatif sur la hauteur (k de -1 à 1)
     G3.geo.tonneau ||= new T.LatheGeometry(Array.from({ length: 17 }, (_, i) => { const k = i / 8 - 1; return new T.Vector2(bombe(k), k / 2); }), 32);
     const mesh = (geo, mat, m) => { const o = new T.Mesh(geo, mat); o.matrixAutoUpdate = false; o.matrix.copy(m); o.castShadow = o.receiveShadow = true; (L3.objets ||= []).push(o); };
-    mesh(G3.geo.tonneau, G3.mat.boisV, mloc(M, 0, H / 2, 0, R, H, R));
+    const futs = G3.matFut ||= new Map(), src = r.tex && etat.textures[r.tex]?.src;
+    if (src && !futs.has(r.tex)) futs.set(r.tex, new T.MeshStandardMaterial({ map: texPhoto(null, { couleur: true, src, rep: [2, 1] }), roughness: .8, envMapIntensity: .25 }));
+    mesh(G3.geo.tonneau, src ? futs.get(r.tex) : G3.mat.boisV, mloc(M, 0, H / 2, 0, R, H, R));
+    if (src) { G3.mat.cercle ||= new T.MeshStandardMaterial({ color: lin('#4b4b4c'), roughness: .6, metalness: .35, envMapIntensity: .4 });
+      G3.geo.cercles ||= [[.86, .995], [.62, .72], [.2, .31], [-.31, -.2], [-.72, -.62], [-.995, -.86]].map(([a, b]) => new T.LatheGeometry([a, (a + b) / 2, b].map(k => new T.Vector2(bombe(k) + .012, k / 2)), 40));
+      G3.geo.cercles.forEach(c => mesh(c, G3.mat.cercle, mloc(M, 0, H / 2, 0, R, H, R))); mesh(G3.geo.cyl, futs.get(r.tex), mloc(M, 0, H - .012, 0, R * .82, .01, R * .82)); return; }
     mesh(G3.geo.cyl, G3.mat.fonce, mloc(M, 0, H - .012, 0, R * .8, .01, R * .8));   // fond du dessus, un peu en retrait
     for (const k of [-.84, -.5, .5, .84]) { const rr = R * bombe(k) + .004; mesh(G3.geo.tore, G3.mat.metal, mloc(M, 0, H / 2 + k * H / 2, 0, rr, rr, rr * .45, Math.PI / 2)); }
   } else {   // étagère
@@ -3012,9 +3141,13 @@ function structure3D(r, g, M) {
     for (let j = 0; j <= r.niveaux; j++) boite('bois', M, 0, base + j * ch, 0, L + .04, .025, D);
   }
 }
-function emplacement3D(g, face, col, niv, cfg, pos, rf = 1, kl = 1) {   // position d'une bouteille dans sa case (repère du rayonnage) ; rf, kl : rayon et longueur relatifs (format, forme)
+function emplacement3D(g, face, col, niv, cfg, pos, rf = 1, kl = 1) {
+  if (g.tb && cfg.type === 'casier') {
+    const p = pileT(g, col, niv, cfg.d), n = g.n(face), sc = Math.min(1, p.w / p.per / p.d, p.h / p.d), d = p.d * sc, nb = p.per * p.n, k = pos % nb, row = Math.floor(k / p.per), dd = Math.floor(pos / nb);
+    return { x: g.cx(face, col) + n * (-p.w / 2 + d / 2 + (row % 2 ? p.jeu : 0) + (k % p.per) * d), y: fondCase(g, niv, col) + d / 2 + row * p.pas, z: g.fz(face) + n * (g.sortie - LB / 2 * sc * kl - dd * LB), sc, n };
+  }   // position d'une bouteille dans sa case (repère du rayonnage) ; rf, kl : rayon et longueur relatifs (format, forme)
   const n = g.n(face), fz = g.fz(face), cx = g.cx(face, col);
-  let w0 = g.cw, ybase = fondCase(g, niv), h0 = g.ch - (ybase - g.yb(niv)) - .005, x, y, sc, d;
+  let w0 = g.lw(col) - (g.tb ? EP_T : 0), ybase = fondCase(g, niv, col), h0 = g.hc(col, niv) - (ybase - g.yb(niv, col)) - (g.tb ? .012 : .005), x, y, sc, d;
   if (g.st === 'tubes') { const rt = Math.min(g.cw, g.ch) / 2 * .97; w0 = h0 = rt * 1.6; ybase = g.yb(niv) + g.ch / 2 - rt; }
   if (cfg.type === 'alveoles') {
     const cap = cfg.cap || 1, w = w0 / cap, i = pos % cap;
@@ -3031,9 +3164,10 @@ function emplacement3D(g, face, col, niv, cfg, pos, rf = 1, kl = 1) {   // posit
     // raccourci : la pyramide est calculée pour des 75 cl ; un grand format y est posé au même endroit, posé sur le même fond
     x = cx + n * (-per * dia / 2 + dia / 2 + off + k * dia); y = ybase + dia / 2 * Math.max(1, rf) + row * dia * .87;
   }
-  return { x, y, z: fz + n * (.012 - LB / 2 * sc * kl - d * LB * sc * 1.02), sc, n };
+  return { x, y, z: fz + n * (g.sortie - LB / 2 * sc * kl - d * LB * sc * 1.02), sc, n };
 }
 function caisses3D(g, M, face, col, niv, cfg, cont) {   // caisse posée : une vraie caisse par niveau, même vide ; étiquette couleur du vin si elle contient quelque chose
+  if (cfg.c) return coffret3D(M, g.cx(face, col), fondCase(g, niv), 0, g.cw, g.ch * .99, g.D, cfg, cont);
   const cx = g.cx(face, col), h = g.ch * .97, y = fondCase(g, niv) + h / 2;
   boite('caisse', M, cx, y, 0, g.cw * .98, h, g.D * .98);
   for (const k of [-.18, .18]) boite('fonce', M, cx, y + k * h, g.D * .49 + .001, g.cw * .98, .006, .003);   // joints des planches
@@ -3102,7 +3236,7 @@ function importerTexture(fichier, type) {
 // Reflets : le verre et les capsules reflètent la vraie pièce (pierre, sol, ampoules) au lieu du studio clair qui les faisait paraître en plastique.
 // Capture de la pièce vide (avant les rayonnages), une fois par pièce et par ambiance, en 128 px par face, puis PMREM. Le studio reste l'éclairage d'ambiance du reste.
 function envPiece(s, essai) {
-  const cle = JSON.stringify([s.id, s.largeur, s.profondeur, ambiance(s)]); if (G3.envCle === cle) return;
+  const cle = JSON.stringify([s.id, s.largeur, s.profondeur, ambiance(s), s.clair]); if (G3.envCle === cle) return;
   const T = THREE, maps = [G3.mat.sol, G3.mat.mur].map(m => m.map).filter(Boolean);
   if (essai < 12 && maps.some(t => !t.image || (t.image.complete === false))) { setTimeout(() => { if (salleSel === s.id) envPiece(s, essai + 1); }, 250); return; }   // photos pas encore décodées : murs noirs
   G3.envCle = cle;
@@ -3115,46 +3249,94 @@ function envPiece(s, essai) {
   for (const m of [G3.mat.verre, G3.mat.capsule]) { m.envMap = env; m.needsUpdate = true; }
   G3.sale = true;
 }
+/* Décor de la pièce (s.decor) : objets sans bouteilles, en mètres. x, y = centre sur le plan ; h = bas de l'objet ; l, p, H = largeur, profondeur, hauteur ; rot comme un rayonnage (face avant).
+   f : 'boite', 'cyl', 'boule' ou 'image' (plan vu de devant seulement) ; c = couleur ; img = image de etat.textures (type 'decor'), sur la face avant ; bois : matière du rayonnage. */
+function decor3D(s, grp) {
+  const T = THREE, mats = G3.matDecor ||= new Map(); G3.decor = [];
+  if (s.graviers) {   // rectangle de graviers encaissé dans la dalle
+    const g = s.graviers, m = infoTex('sol', 'gravierClair').m, cle = 'gravier' + g.l + '/' + g.p;
+    if (!mats.has(cle)) { const x = matPhoto('gravier', { rep: [g.l / m * .9, g.p / m * .9] }, { envMapIntensity: .3 }); x.color.set(new T.Color(3, 2.45, 1.75)); mats.set(cle, x); }
+    const pl = new T.Mesh(G3.geo.plan, mats.get(cle)); pl.rotation.x = -Math.PI / 2; pl.position.set(g.x + g.l / 2 - s.largeur / 2, .0035, g.y + g.p / 2 - s.profondeur / 2); pl.scale.set(g.l, g.p, 1); pl.receiveShadow = true; grp.add(pl);
+  }
+  const mat = (c, img) => { const cle = (c || '') + '|' + (img || ''); if (!mats.has(cle)) {
+    const src = img && etat.textures[img]?.src, x = new T.MeshStandardMaterial({ color: src ? 0xffffff : lin(c || '#bbbbbb'), roughness: .75, envMapIntensity: .35 });
+    if (src) { x.map = texPhoto(null, { couleur: true, src }); x.map.wrapS = x.map.wrapT = T.ClampToEdgeWrapping; x.alphaTest = .5; } else if (img) return mat(c); mats.set(cle, x); } return mats.get(cle); }; G3.matDe = mat;
+  G3.geo.boule ||= new T.SphereGeometry(.5, 24, 16); G3.geo.cylD ||= new T.CylinderGeometry(.5, .5, 1, 28);
+  for (const d of s.decor || []) {
+    const avant = d.img ? mat(d.c, d.img) : null, uni = d.bois ? G3.mat.bois : mat(d.c), geo = d.f === 'image' ? G3.geo.plan : d.f === 'boule' ? G3.geo.boule : d.f === 'cyl' ? G3.geo.cylD : G3.geo.boite;
+    const o = new T.Mesh(geo, d.f === 'image' ? avant || uni : d.f === 'boite' && avant ? [uni, uni, uni, uni, avant, uni] : uni);
+    o.position.set(d.x - s.largeur / 2, (d.h || 0) + d.H / 2, d.y - s.profondeur / 2); o.rotation.set(0, -(d.rot || 0) * Math.PI / 180, (d.pen || 0) * Math.PI / 180); o.scale.set(d.l, d.H, d.p || 1);
+    o.castShadow = d.f !== 'image'; o.receiveShadow = true; grp.add(o); o.updateMatrixWorld(); G3.decor.push({ o, avec: d.avec, box: new T.Box3().setFromObject(o) });
+  }
+}
+// conserves d'une case « objets » : ce qui est noté dans r.pots, comme les bouteilles ; f = 'bocal', 'boite' (métal) ou 'liege' (bocal couché, bouchon de liège vers soi). Couleur d'après le nom
+const COUL_POT = [[/fraise|framboise|cerise|groseille/, '#4a0c14'], [/mure|myrtille|cassis|prune|pruneau|figue/, '#26101c'], [/abricot|orange|peche|coing|mirabelle|miel/, '#7e4512'], [/confiture|gelee/, '#3a1018'],
+  [/tomate|ratatouille|sauce|piment|cassoulet/, '#642414'], [/haricot|cornichon|olive|pois|capre|asperge/, '#363d1c'], [/champignon|cepe|girolle/, '#382414'], [/foie|rillette|pate|terrine|confit|gesier/, '#665034']];
+const TEINTE_POT = ['#3c2010', '#4c2e18', '#6a5c44', '#281810', '#58391c', '#2f3420', '#5c5038'], COUV_POT = ['#a8a49a', '#1f5232', '#7a3a20', '#77746e'];
+function pots3D(g, M, face, col, niv, pots) {   // raccourci : ce qui dépasse la place de la case n'est pas dessiné, mais reste compté
+  const cor = (mat, x, y, z, r, h, c, rx = 0) => (L3.pots ||= []).push({ mat, c: lin(c), m: mloc(M, x, y, z, r * 2, h, r * 2, rx) });
+  const w = g.lw(col) - EP_T, h = g.hc(col, niv) - EP_T, y0 = fondCase(g, niv, col), n = g.n(face), fz = g.fz(face), nx = Math.max(1, Math.floor(w / .088)), pas = w / nx, X = i => g.cx(face, col) + n * ((i + .5) * pas - w / 2), R = Math.min(.042, pas / 2 - .003);
+  const l = [...pots].sort((a, b) => (b.f === 'liege') - (a.f === 'liege')).flatMap(p => Array(Math.min(p.q, 40)).fill(p)), couche = l.filter(p => p.f === 'liege'), droit = l.filter(p => p.f !== 'liege');
+  const rl = Math.min(R, h / 2 - .001), nyl = Math.max(1, Math.floor(h / (rl * 2))), nxl = Math.min(nx - (droit.length ? 1 : 0) || nx, Math.ceil(couche.length / nyl));
+  couche.slice(0, nxl * nyl).forEach((p, i) => { const x = X(i % nxl), y = y0 + rl + Math.floor(i / nxl) * rl * 2; cor('verreD', x, y, fz - n * .09, rl, .17, '#5c6a5e', Math.PI / 2); cor('mat', x, y, fz + n * .005, rl * .98, .022, '#a57c54', Math.PI / 2); });
+  const nxd = nx - nxl, H = Math.min(.11, h - .008), ny = Math.max(1, Math.floor((h - .004) / H));
+  droit.slice(0, nxd * ny * 2).forEach((p, i) => {
+    const x = X(nxl + i % nxd), k = Math.floor(i / nxd), y = y0 + (k % ny) * H, z = fz - n * (.05 + Math.floor(k / ny) * .1), t = norm(p.n); let e = 0; for (const c of t) e = (e * 31 + c.charCodeAt(0)) >>> 0;
+    if (p.f === 'boite') return cor('fer', x, y + H * .47, z, R, H * .94, '#c9b27a');
+    cor('verreD', x, y + H * .42, z, R, H * .84, (COUL_POT.find(([m]) => m.test(t)) || [0, TEINTE_POT[e % 7]])[1]); cor(e % 2 ? 'fer' : 'mat', x, y + H * .91, z, R * .92, H * .13, COUV_POT[e % 4]);
+  });
+}
+// caisse ou carton à ses vraies cotes : bois du rayonnage, ou couleur et image ; fermé, avec l'étiquette couleur du vin s'il contient quelque chose (comme les caisses posées)
+function coffret3D(M, x, y, z, l, H, p, cfg, cont) {
+  if (cfg.c) { const T = THREE, u = G3.matDe(cfg.c), av = cfg.img ? G3.matDe(cfg.c, cfg.img) : u, o = new T.Mesh(G3.geo.boite, [u, u, u, u, av, u]); o.matrixAutoUpdate = false; o.matrix.copy(mloc(M, x, y + H / 2, z, l, H, p)); o.castShadow = o.receiveShadow = true; (L3.coffrets ||= []).push(o); }
+  else { boite('boisV', M, x, y + H / 2, z, l, H, p); for (const k of [-.5, .5]) boite('fonce', M, x + k * (l - .02), y + H / 2, z + p / 2 + .0005, .0015, H * .96, .001); }
+  if (cont.length) boite('etiq', M, x, y + H / 2, z + p / 2 + .002, l * .5, H * .34, .003, CAPSULE[cont[0].v.couleur] || CAPSULE.autre);
+}
 function construire3D() {
   const T = THREE, s = etat.salles.find(x => x.id === salleSel);
   vider3D(G3.groupe);
   const grp = G3.groupe = new T.Group(); G3.scene.add(grp);
   L3 = { boites: {}, tiges: [], tubes: [], tores: [], traverses: [] };
   // la pièce : sol, murs (vus de l'intérieur seulement), ampoules ; une cave frigo est montrée seule, sans pièce autour
+  const HP = s.hauteur || 2.6, clair = !!s.clair;   // clair : murs et plafond blancs, éclairage de pièce au lieu de la pénombre
+  G3.hemi.color.set(clair ? 0xfff1de : 0xffe6c8); G3.hemi.groundColor.set(clair ? 0xa89a88 : 0x120c09); G3.hemi.intensity = clair ? .42 : .12; G3.sun.intensity = clair ? .45 : .85; G3.mat.ombreMur.opacity = clair ? .13 : .5;
+  G3.mat.verre.envMapIntensity = clair ? .3 : 1.5; G3.mat.capsule.envMapIntensity = clair ? .45 : 1.1; for (const m of [G3.mat.bois, G3.mat.boisV]) m.envMapIntensity = clair ? .22 : (m.userData.env0 ??= m.envMapIntensity);   // murs blancs : sinon le verre sombre devient gris clair
   if (s.type !== 'frigo') {
   const sol = new T.Mesh(new T.PlaneGeometry(s.largeur, s.profondeur), G3.mat.sol);
   sol.rotation.x = -Math.PI / 2; sol.position.y = .002; sol.receiveShadow = true; sol.userData.jetable = true; grp.add(sol);
   appliquerAmbiance(s);
-  const gMur = new T.BoxGeometry(s.largeur, 2.6, s.profondeur), uvM = gMur.attributes.uv, M = Math.max(s.largeur, s.profondeur);
+  const gMur = new T.BoxGeometry(s.largeur, HP, s.profondeur), uvM = gMur.attributes.uv, M = Math.max(s.largeur, s.profondeur);
   // la répétition de la texture vaut pour un mur de M × 2,6 m : chaque face (±x, ±y = plafond, ±z) garde la même échelle, sans étirement
-  [[s.profondeur, 2.6], [s.profondeur, 2.6], [s.largeur, s.profondeur], [s.largeur, s.profondeur], [s.largeur, 2.6], [s.largeur, 2.6]].forEach(([w, h], f) => {
+  [[s.profondeur, HP], [s.profondeur, HP], [s.largeur, s.profondeur], [s.largeur, s.profondeur], [s.largeur, HP], [s.largeur, HP]].forEach(([w, h], f) => {
     for (let i = f * 4; i < f * 4 + 4; i++) uvM.setXY(i, uvM.getX(i) * w / M, uvM.getY(i) * h / 2.6); });
   // plafond dans la pénombre, mat et uni : vu seulement en angle rasant, la pierre y faisait des traînées floues et des reflets (Supports, 21/12/2026)
   G3.mat.plafond ||= new T.MeshLambertMaterial({ color: lin('#2b2723') });   // face vers le bas seulement : vu d'en haut (vue d'ensemble), il disparaît comme les murs
-  const plaf = new T.Mesh(G3.geo.plan, G3.mat.plafond); plaf.rotation.x = Math.PI / 2; plaf.position.y = 2.598; plaf.scale.set(s.largeur, s.profondeur, 1); grp.add(plaf);
+  G3.mat.plafondClair ||= new T.MeshLambertMaterial({ color: lin('#e4ddd1') });
+  const plaf = new T.Mesh(G3.geo.plan, clair ? G3.mat.plafondClair : G3.mat.plafond); plaf.rotation.x = Math.PI / 2; plaf.position.y = HP - .002; plaf.scale.set(s.largeur, s.profondeur, 1); grp.add(plaf);
   const mur = new T.Mesh(gMur, G3.mat.mur);
-  mur.position.y = 1.3; mur.receiveShadow = true; mur.userData.jetable = true; grp.add(mur);
+  mur.position.y = HP / 2; mur.receiveShadow = true; mur.userData.jetable = true; grp.add(mur);
   // pied des murs assombri, au sol et sur le mur (la lumière y arrive moins)
   for (const [a, lon, dist] of [[0, s.largeur, s.profondeur], [Math.PI / 2, s.profondeur, s.largeur], [Math.PI, s.largeur, s.profondeur], [-Math.PI / 2, s.profondeur, s.largeur]]) {
     const piv = new T.Group(); piv.rotation.y = a; grp.add(piv);
     const auSol = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auSol.rotation.x = -Math.PI / 2; auSol.position.set(0, .004, -dist / 2 + .35); auSol.scale.set(lon, .7, 1); piv.add(auSol);
     const auMur = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auMur.rotation.z = Math.PI; auMur.position.set(0, .4, -dist / 2 + .004); auMur.scale.set(lon, .8, 1); piv.add(auMur);
     // angles : ombre douce dans chaque coin vertical et sous le plafond (la lumière y entre moins)
-    const auPlaf = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auPlaf.position.set(0, 2.6 - .3, -dist / 2 + .004); auPlaf.scale.set(lon, .6, 1); piv.add(auPlaf);
+    const auPlaf = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); auPlaf.position.set(0, HP - .3, -dist / 2 + .004); auPlaf.scale.set(lon, .6, 1); piv.add(auPlaf);
     for (const c of [-1, 1]) {
       const coin = new T.Mesh(G3.geo.plan, G3.mat.ombreMur); coin.rotation.z = -c * Math.PI / 2;
-      coin.position.set(c * (lon / 2 - .2), 1.3, -dist / 2 + .005); coin.scale.set(2.6, .4, 1); piv.add(coin);
+      coin.position.set(c * (lon / 2 - .2), HP / 2, -dist / 2 + .005); coin.scale.set(HP, .4, 1); piv.add(coin);
     }
   }
   const nbA = Math.min(4, Math.max(1, Math.round(s.largeur * s.profondeur / 14))), long = s.largeur >= s.profondeur;
   for (let i = 0; i < nbA; i++) {
     const t = -.5 + (i + .5) / nbA, x = long ? t * s.largeur : 0, z = long ? 0 : t * s.profondeur;
-    const l = new T.PointLight(0xffc48a, 2.2, 9, 1.6); l.position.set(x, 2.3, z); grp.add(l);
+    const l = new T.PointLight(0xffc48a, 2.2, 9, 1.6); l.position.set(x, HP - .3, z); if (clair) { l.color.set(0xffe9cf); l.intensity = 1.35; } grp.add(l); if (clair) continue;   // pièce claire : pas d'ampoule nue visible
     const a = new T.Mesh(G3.geo.ampoule, G3.mat.ampoule); a.position.set(x, 2.3, z); grp.add(a);
     const h = new T.Sprite(G3.mat.halo); h.position.set(x, 2.3, z); h.scale.setScalar(.6); h.userData.partage = true; grp.add(h);   // matériau commun : vider3D ne le jette pas
     const fil = new T.Mesh(G3.geo.cyl, G3.mat.metal); fil.scale.set(.003, .3, .003); fil.position.set(x, 2.45, z); grp.add(fil);
   }
   }
+  decor3D(s, grp);
   G3.dirSoleil = new T.Vector3(s.largeur * .2, 7, s.profondeur * .35);
   cadrerOmbres(null, s); G3.ombres = true;
   if (s.type !== 'frigo') envPiece(s, 0);
@@ -3176,11 +3358,13 @@ function construire3D() {
     if (g.st === 'frigo') { const l = new T.PointLight(0xfff0dc, .7, 1.6, 2); l.position.copy(new T.Vector3(0, g.H - g.top - .08, g.D / 2 - .1).applyMatrix4(M)); rg.add(l); }   // éclairage intérieur
     for (const { face, col, niv } of casesDe(r)) {
       const cfg = cfgCase(r, face, col, niv), k = ck(r.id, face, col, niv), cont = occ.get(k) || [], n = g.n(face);
-      cells.push({ m: mloc(M, g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face) - n * g.dF / 2, g.cw * .98, g.ch * .98, g.dF), av: new T.Vector3(g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face)).applyMatrix4(M), r, face, col, niv, k });   // av : centre de l'ouverture (face avant)
+      const hc = g.hc(col, niv), lw = g.lw(col), yb = g.yb(niv, col); cells.push({ m: mloc(M, g.cx(face, col), yb + hc / 2, g.fz(face) - n * g.dF / 2, lw * .98, hc * .98, g.dF), av: new T.Vector3(g.cx(face, col), yb + hc / 2, g.fz(face)).applyMatrix4(M), r, face, col, niv, k });   // av : centre de l'ouverture (face avant)
       if (g.st === 'bois' || g.st === 'pierre') {   // casiers fermés au fond : l'intérieur de la case s'assombrit vers le fond
         const t = g.st === 'pierre' ? .05 : .018, prof = g.dF - (r.faces > 1 ? .008 : .015);
-        fonds.push({ m: mloc(M, g.cx(face, col), g.yb(niv) + g.ch / 2, g.fz(face) - n * prof / 2, g.cw - t * 1.05, g.ch - t * 1.05, prof, 0, n < 0 ? Math.PI : 0) });
+        fonds.push({ m: mloc(M, g.cx(face, col), yb + hc / 2, g.fz(face) - n * prof / 2, lw - t * 1.05, hc - t * 1.05, prof, 0, n < 0 ? Math.PI : 0) });
       }
+      if (cfg.type === 'objets') { pots3D(g, M, face, col, niv, potsDe(r, face, col, niv)); continue; }
+      if (cfg.type === 'coffret') { const l = cfg.l || lw - .035, H = cfg.H || Math.min(.2, hc - .035), p = cfg.p || .3; coffret3D(M, g.cx(face, col) + (cfg.dx || 0), fondCase(g, niv, col), g.fz(face) + n * ((cfg.s ?? .08) - p / 2), l, H, p, cfg, cont); continue; }
       if (cfg.type === 'caisse') { caisses3D(g, M, face, col, niv, cfg, cont); continue; }
       const refs = [];
       for (const o of cont) {
@@ -3192,8 +3376,8 @@ function construire3D() {
         mm.decompose(ref.pos, ref.quat, new T.Vector3());
         bt.push(ref); refs.push(ref);
         // occlusion de contact : une ombre douce sous chaque bouteille posée à même la tablette (rangée du bas seulement)
-        const R = FORMES[fo].R * e.sc * kr, fond = fondCase(g, niv);
-        if (SOL_AO.has(g.st) && e.y - R - fond < Math.max(.012, R * .6)) ao.push({ m: mloc(M, e.x, fond + .0015, e.z, Math.min(R * 3.2, g.cw - .03), .34 * e.sc * kl, 1, -Math.PI / 2) });   // pas plus large que la case : sinon elle sortait par le flanc du casier (rayures)
+        const R = FORMES[fo].R * e.sc * kr, fond = fondCase(g, niv, col);
+        if (SOL_AO.has(g.st) && e.y - R - fond < Math.max(.012, R * .6)) ao.push({ m: mloc(M, e.x, fond + .0015, e.z, Math.min(R * 3.2, lw - .03), .34 * e.sc * kl, 1, -Math.PI / 2) });   // pas plus large que la case : sinon elle sortait par le flanc du casier (rayures)
       }
       G3.parCase.set(k, refs);
     }
@@ -3202,6 +3386,9 @@ function construire3D() {
     L3.traverses.forEach((it, i) => it.c = usure(r.id + 't', i));
     for (const [mat, list] of Object.entries(L3.boites)) if (USE.has(mat)) inst(rg, G3.geo.boite, G3.mat[mat], list, it => it.c, true);
     for (const [mat, list] of Object.entries(L3.boites)) if (!USE.has(mat)) inst(rg, G3.geo.boite, G3.mat[mat], list, mat === 'etiq' ? it => it.c : null, !['caisseVide', 'etiq', 'vitre', 'ampoule'].includes(mat));
+    if (L3.pots) { const P = G3.matPots ||= { verreD: new T.MeshPhysicalMaterial({ roughness: .12, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: .9 }), fer: new T.MeshStandardMaterial({ roughness: .35, metalness: .75, envMapIntensity: 1 }), mat: new T.MeshStandardMaterial({ roughness: .85, envMapIntensity: .3 }) };
+      for (const m of ['verreD', 'fer', 'mat']) inst(rg, G3.geo.cylD, P[m], L3.pots.filter(p => p.mat === m), it => it.c, true); }
+    (L3.coffrets || []).forEach(o => rg.add(o));
     inst(rg, G3.geo.cyl, G3.mat.metal, L3.tiges);
     if (L3.traverses.length) inst(rg, L3.geoT, G3.mat.bois, L3.traverses, it => it.c).userData.geoJetable = true;
     inst(rg, G3.geo.tube, G3.mat.tube, L3.tubes); inst(rg, G3.geo.tore, G3.mat.tube, L3.tores, null, false);
@@ -3217,11 +3404,11 @@ function construire3D() {
     const mCell = inst(rg, G3.geo.boite, G3.mat.cellule, cells, null, false);
     if (mCell) { mCell.receiveShadow = false; mCell.userData.cells = cells; }
     const box = new T.Box3();
-    for (const x of [-g.L / 2 - .05, g.L / 2 + .05]) for (const y of [0, g.H + .3]) for (const z of [-g.D / 2 - .05, g.D / 2 + .05]) box.expandByPoint(new T.Vector3(x, y, z).applyMatrix4(M));
+    for (const x of [-g.L / 2 - .05, g.L / 2 + .05]) for (const y of [0, g.H + (r.alt != null ? 0 : .3)]) for (const z of [-g.D / 2 - .05, g.D / 2 + .05]) box.expandByPoint(new T.Vector3(x, y, z).applyMatrix4(M));
     // dos à dos avec un code par côté : une étiquette au-dessus de chaque côté
     const lab = new T.Group(); rg.add(lab);   // groupe : on masque d'un coup les étiquettes du rayonnage ouvert
     for (const [t, z] of r.faces > 1 && r.codeB ? [[r.code, g.D / 2], [r.codeB, -g.D / 2]] : [[r.code, 0]]) {
-      const e = etiquette3D(t, .16, false); e.position.copy(new T.Vector3(0, g.H + .2, z).applyMatrix4(M)); lab.add(e);
+      const pl = r.alt != null || r.tablettes, e = etiquette3D(t, pl ? .07 : .16, false); e.position.copy((pl ? new T.Vector3(0, g.H - .02, g.D / 2 + .1) : new T.Vector3(0, g.H + .2, z)).applyMatrix4(M)); lab.add(e);
     }
     G3.rays.push({ r, grp: rg, cellMesh: mCell, box, lab });
     G3.bouteilles.push(...bt); G3.cellules.push(...cells);
@@ -3242,11 +3429,20 @@ function masquerObstacles() {   // cache les rayonnages placés entre la caméra
   G3.cam.updateMatrixWorld();
   const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(G3.cam.projectionMatrix, G3.cam.matrixWorldInverse));
   const cp = G3.cam.position, t = ctl.target, dist = cp.distanceTo(t), ray = new THREE.Ray(cp.clone(), t.clone().sub(cp).normalize()), pt = new THREE.Vector3();
-  const ob = rayOuvert && (G3.rays || []).find(x => x.r.id === rayOuvert), vise = ob && ob.box.distanceToPoint(t) < 1;   // la caméra ne vise pas le rayonnage ouvert (toucher sur téléphone) : rien ne disparaît
+  const ob = rayOuvert && (G3.rays || []).find(x => x.r.id === rayOuvert), vise = ob && (ob.r.alt != null ? ob.box.distanceToPoint(t.clone().setY(Math.min(ob.box.max.y, Math.max(ob.box.min.y, t.y)))) < .4 : ob.box.distanceToPoint(t) < 1);   // la caméra ne vise pas le rayonnage ouvert (toucher sur téléphone) : rien ne disparaît
   for (const x of G3.rays || []) {
     let vis = true;
     if (vise && x.r.id !== rayOuvert && !x.box.containsPoint(t)) { const h = ray.intersectBox(x.box, pt); if ((h && cp.distanceTo(pt) < dist - .1) || (fr.intersectsBox(x.box) && x.box.distanceToPoint(cp) < dist * .8)) vis = false; }
+    if (x.r.alt != null && x.r.faces === 1) {   // meuble en étages adossé au mur : vu de derrière (caméra de l'autre côté du mur), il s'efface comme le mur
+      x.av ||= new THREE.Vector3(0, 0, 1).applyQuaternion(quatRay(x.r)); x.dos ??= x.box.getCenter(new THREE.Vector3()).dot(x.av) - x.r.profondeur / 2; if (cp.dot(x.av) < x.dos) vis = false; }
     x.grp.visible = vis;
+  }
+  // décor : un objet accroché à un meuble (d.avec = son code) disparaît avec lui ; devant le meuble ouvert (28 points de sa boîte), il s'efface
+  const c = new THREE.Vector3(), pts = vise ? [.08, .22, .36, .5, .64, .78, .92].flatMap(a => [.06, .3, .55, .85].map(b => { const m = ob.box.min, M = ob.box.max; return new THREE.Vector3(m.x + (M.x - m.x) * (M.x - m.x > M.z - m.z ? a : .5), m.y + (M.y - m.y) * b, m.z + (M.z - m.z) * (M.x - m.x > M.z - m.z ? .5 : a)); })) : [];
+  for (const x of G3.decor || []) {
+    const av = x.avec && G3.rays.find(r => r.r.code === x.avec); let v = !av || av.grp.visible;
+    if (v && vise && x.avec !== ob.r.code) v = !pts.some(p => { const l = cp.distanceTo(p); ray.set(cp, c.copy(p).sub(cp).normalize()); return ray.intersectBox(x.box, pt) && cp.distanceTo(pt) < l - .3; });
+    x.o.visible = v;
   }
 }
 function masquer3D(p, cache) {
@@ -3285,8 +3481,8 @@ function surligner3D(rech) {
   // repères des colonnes et des niveaux de la face ouverte
   const s = etat.salles.find(x => x.id === r.salle), g = geoRay(r), M = matRay(r, s), n = g.n(faceSel), h = Math.min(.07, g.cw * .45);
   const rep = G3.reperes = new T.Group(); grp.add(rep);   // repères masqués quand une bouteille est sortie (ils passaient devant elle), voir boucle3D
-  for (let c = 1; c <= r.colonnes; c++) { const e = etiquette3D(lettreCol(c), h); e.position.copy(new T.Vector3(g.cx(faceSel, c), g.H + .06, g.fz(faceSel) + n * .03).applyMatrix4(M)); rep.add(e); }
-  for (let v = 1; v <= r.niveaux; v++) { const e = etiquette3D(String(numNiv(r, v)), Math.min(.07, g.ch * .45)); e.position.copy(new T.Vector3(n * (-g.L / 2 - .1), g.yb(v) + g.ch / 2, g.fz(faceSel) + n * .03).applyMatrix4(M)); rep.add(e); }
+  for (let c = 1; c <= r.colonnes; c++) { const e = etiquette3D(lettreCol(c), h); e.position.copy(new T.Vector3(g.cx(faceSel, c), g.H + (r.alt != null ? -.005 : .06), g.fz(faceSel) + n * (r.alt != null ? .1 : .03)).applyMatrix4(M)); rep.add(e); }
+  if (!g.tb) for (let v = 1; v <= r.niveaux; v++) { const e = etiquette3D(String(numNiv(r, v)), Math.min(.07, g.ch * .45)); e.position.copy(new T.Vector3(n * (-g.L / 2 - (r.alt != null ? .02 : .1)), g.yb(v) + g.ch / 2, g.fz(faceSel) + n * .03).applyMatrix4(M)); rep.add(e); }
 }
 
 /* ---------- caméra ---------- */
@@ -3297,6 +3493,10 @@ function viser(target, r, th, ph, instant) {
 }
 function vueEnsemble(instant) {
   const s = etat.salles.find(x => x.id === salleSel);
+  if (s.vue === 'entree') {   // pièce en couloir : vue depuis l'entrée, dans l'axe, les deux murs visibles
+    const t = Math.tan(G3.cam.fov * Math.PI / 360), h = s.hauteur || 2.6, r = s.profondeur / 2 + .8 * Math.max(s.largeur / (2 * t * G3.cam.aspect), h / (2 * t));
+    return viser(new THREE.Vector3(0, h * .44, 0), r, 0, 1.42, instant);
+  }
   const fr = s.type === 'frigo';   // cave frigo : vue de trois quarts face, porte bien visible
   viser(new THREE.Vector3(0, .5, 0), Math.max(s.largeur, s.profondeur) * 1.1 + 1.5, fr ? .3 : .55, fr ? 1.2 : .92, instant);
 }
@@ -4518,7 +4718,7 @@ if (document.getElementById('etqIn')) (() => {
 })();
 </script>
 <script>
-window.CAVE_VERSION = "b\u00eata 2026-12-28 12:55";
+window.CAVE_VERSION = "b\u00eata 2027-01-01 17:57";
 window.CAVE_SYNCHRO = {"firebase": {"apiKey": "AIzaSyD_3N9PTEdFePI44wfZyBatm1xNZnUQH18", "authDomain": "ma-cave-famille.firebaseapp.com", "projectId": "ma-cave-famille", "storageBucket": "ma-cave-famille.firebasestorage.app", "messagingSenderId": "164398651564", "appId": "1:164398651564:web:db3f86721a6ae087b8e709"}, "cave": "beta", "copie": true, "edition": "beta", "nom": "Ma Cave bêta", "libelle": "bêta"};
 /* =====================================================================
    SUPPORTS (greffé en dernier par supports.py) : appli installable, hors ligne, synchronisation Firebase.
@@ -4700,7 +4900,7 @@ let cavesNouvelle = '';   // nom de la cave qui vient d'être ajoutée (message 
    D'ici là, l'appli marche seule sur l'appareil, et s'ouvre toute seule sur la cave dès la validation.
    Essais : CFG.demandes, CFG.invitations, CFG.inscrits (« essai/inscrits »), CFG.admin (« beta » par défaut) ; un compte anonyme d'essai
    prend l'adresse de localStorage['maCave.mailEssai'] et n'a pas de confirmation. */
-const DEMANDES = () => CFG.demandes || 'demandes', INVITATIONS = () => CFG.invitations || 'invitations', FICHES = () => CFG.comptes || 'comptes';
+const DEMANDES = () => CFG.demandes || 'demandes', INVITATIONS = () => CFG.invitations || 'invitations', FICHES = () => CFG.comptes || 'comptes', PREPAREES = () => CFG.preparees || 'preparees';
 const caveInscrit = uid => (CFG.inscrits ? CFG.inscrits + '/' : '') + uid;
 const estAdmin = () => RACINE === 'caves/' + (CFG.admin || 'beta') && caveAMoi();   // un invité dans la cave beta n'administre rien
 const mailDe = u => ((u.isAnonymous && CFG.anonyme ? localStorage.getItem('maCave.mailEssai') : u.email) || '').trim().toLowerCase();
@@ -4756,9 +4956,43 @@ function suivreDemandes() {
     if (dlg.open && dlg.querySelector('#synDemandes')) fenetreCompte();
   }, e => console.warn('demandes illisibles', e.code)));
 }
-async function decider(id, valider) {   // valider : une cave neuve et vide, à son nom (un foyer à plusieurs passe par les invitations)
+/* Cave préparée (Félix, 31/12/2026 : son frère n'a qu'un bouton à toucher, aucun fichier) : Félix choisit le fichier du modèle en validant l'inscription,
+   ou plus tard avec l'adresse du compte ; il part dans preparees/<adresse> = { nom, date, json }, lisible par ce compte une fois validé et par Félix
+   seulement (jamais dans le dépôt public).
+   Sur sa propre cave sans vin ni rayonnage, window.cavePreparee = { nom, lire } fait apparaître « Charger la cave préparée » (onglets.py). */
+async function lireModele(f) {   // contrôle du fichier avant l'envoi : { nom, date, json }
+  const json = await f.text(); let d; try { d = JSON.parse(json); } catch {}
+  if (d?.modele !== 'ma-cave' || !d.salles?.length || !d.rayonnages?.length) throw Error('ce fichier n\'est pas un modèle de cave');
+  if (new Blob([json]).size > 900000) throw Error('fichier trop lourd (900 Ko au plus)');   // un document Firestore : 1 Mo
+  return { nom: String(d.nom || 'Cave préparée'), date: new Date().toISOString(), json };
+}
+async function lirePreparee() {   // relit tout sur le serveur : un autre appareil a pu remplir la cave. Erreurs : 'hors-ligne', 'non-vide', 'absente'
+  const srv = Promise.all([F.getDocFromServer(F.doc(db, PREPAREES() + '/' + mailDe(utilisateur))),
+    ...['vins', 'rayonnages'].map(c => F.getDocsFromServer(F.query(F.collection(db, RACINE + '/' + c), F.limit(1))))]);
+  srv.catch(() => {});
+  let r; try { r = await Promise.race([navigator.onLine ? srv : Promise.reject(Error()), new Promise((_, ko) => setTimeout(ko, 30000))]); }
+  catch (e) { if (/permission/.test(e?.code)) throw e; throw Error('hors-ligne'); }
+  if (!r[0].exists()) throw Error('absente');
+  if (r[1].size || r[2].size || etat.vins.length || etat.rayonnages.length) throw Error('non-vide');
+  return JSON.parse(r[0].data().json);
+}
+let preparee;   // undefined : pas encore cherchée ; null : aucune
+window.cavePreparee = null;
+function majPreparee() {
+  const vide = pret && caveAMoi() && !etat.vins.length && !etat.rayonnages.length && !etat.prepareeFaite;   // prepareeFaite : posé au chargement (onglets.py), le bouton ne revient pas si la cave est vidée un jour
+  if (vide && preparee === undefined && mailDe(utilisateur)) {
+    preparee = null;
+    F.getDoc(F.doc(db, PREPAREES() + '/' + mailDe(utilisateur))).then(s => {
+      if (s.exists()) { preparee = { nom: s.data().nom, lire: lirePreparee }; majPreparee(); }
+      else if (s.metadata.fromCache) preparee = undefined;
+    }).catch(e => { if (!/permission/.test(e.code)) preparee = undefined; console.warn('cave préparée non lue', e.code); });   // hors ligne : cherchée de nouveau à la réception suivante
+  }
+  const v = vide ? preparee || null : null;
+  if (v !== window.cavePreparee) { window.cavePreparee = v; try { rendre(); } catch (e) { console.warn(e); } }
+}
+async function decider(id, valider, modele) {   // valider : une cave neuve et vide, à son nom (un foyer à plusieurs passe par les invitations) ; modele : sa cave préparée
   const b = F.writeBatch(db), dem = F.doc(db, DEMANDES() + '/' + id), d = demandesEnAttente.find(x => x.id === id);
-  if (valider) { b.set(F.doc(db, FICHES() + '/' + id), { cave: caveInscrit(id), email: d?.email || '' }); b.delete(dem); }
+  if (valider) { b.set(F.doc(db, FICHES() + '/' + id), { cave: caveInscrit(id), email: d?.email || '' }); if (modele) b.set(F.doc(db, PREPAREES() + '/' + d.email), modele); b.delete(dem); }
   else b.update(dem, { refusee: true });
   await b.commit();
 }
@@ -4859,8 +5093,8 @@ function ecarts(b, c, chemin, maj, ajouts, F) {
     const x = b[k], y = c[k], p = [...chemin, k];
     if (canon(x) === canon(y)) continue;
     if (y === undefined) maj.push([p, F.deleteField()]);
-    else if (estObj(x) && estObj(y)) ecarts(x, y, p, maj, ajouts, F);
-    else if (k === 'quantite' && !chemin.length && typeof x === 'number' && typeof y === 'number') maj.push([p, F.increment(y - x)]);
+    else if (estObj(y) && (estObj(x) || (k === 'pots' && !chemin.length && x === undefined))) ecarts(x || {}, y, p, maj, ajouts, F);   // pots (conserves d'un rayonnage, par id) : jamais envoyé entier, un autre appareil a pu en ajouter
+    else if (((k === 'quantite' && !chemin.length) || (k === 'q' && chemin.length === 2 && chemin[0] === 'pots')) && typeof x === 'number' && typeof y === 'number') maj.push([p, F.increment(y - x)]);
     else if (Array.isArray(x) && Array.isArray(y) && [...x, ...y].every(estObj)) {
       const cx = new Set(x.map(canon)), cy = new Set(y.map(canon));
       const moins = x.filter(o => !cy.has(canon(o))), plus = y.filter(o => !cx.has(canon(o)));
@@ -4874,7 +5108,7 @@ function ecarts(b, c, chemin, maj, ajouts, F) {
 const css = document.createElement('style');
 css.textContent = `
   #synPastille { margin-left: auto; background: rgba(122,31,61,.07); color: var(--accent, #7a1f3d); border: 0; border-radius: 99px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
-  #synVoile { position: fixed; inset: 0; background: rgba(250,247,245,.92); display: flex; align-items: center; justify-content: center; z-index: 50; font-size: 17px; color: var(--accent); }
+  #synVoile { position: fixed; inset: 0; background: rgba(20,12,10,.9); display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 28px; z-index: 50; font-size: 17px; color: var(--ink); }
   #dlgCompte { width: min(420px, 94vw); } #dlgCompte label { display: block; margin: 10px 0; } #dlgCompte input { width: 100%; }
   #synErr { color: #b00020; min-height: 1.2em; }
   /* Ma cave en 3D plein écran (téléphone) : le bas est à la feuille et à la barre ; le bandeau passe en haut, sur une ligne, à gauche des icônes */
@@ -5008,8 +5242,12 @@ function fenetreCompte() {
       <button type="button" class="primary" id="synRepriseOui">Ajouter à la cave</button></p></fieldset>` : ''}
     ${estAdmin() ? `<fieldset id="synDemandes"><legend>Inscriptions à valider</legend>
       ${demandesEnAttente.length ? demandesEnAttente.map(d => `<div style="margin:10px 0"><b>${esc(d.email || d.id)}</b> <span class="hint">${esc((d.date || '').slice(0, 10))}</span>
-        <p class="row" style="justify-content:flex-end;gap:6px"><button type="button" data-refuser="${esc(d.id)}">Refuser</button> <button type="button" class="primary" data-valider="${esc(d.id)}">Valider</button></p></div>`).join('')
+        <p class="row" style="justify-content:flex-end;gap:6px"><button type="button" data-refuser="${esc(d.id)}">Refuser</button> <button type="button" class="primary" data-valider="${esc(d.id)}">Valider</button></p>
+        <p class="row" style="justify-content:flex-end"><label class="btn">Valider avec une cave préparée…<input type="file" accept=".json,application/json" data-preparee="${esc(d.id)}" hidden></label></p></div>`).join('')
         : '<p class="hint">Aucune demande.</p>'}
+      <details><summary>Préparer la cave d'un compte déjà validé</summary>
+        <label>Adresse e-mail du compte <input name="mailPreparee" type="email" autocomplete="off" autocapitalize="none"></label>
+        <p class="row" style="justify-content:flex-end"><label class="btn">Choisir le fichier…<input type="file" accept=".json,application/json" data-preparee="" hidden></label></p></details>
       <p class="hint">Valider ouvre à la personne une cave neuve et vide. Une personne invitée par un membre d'une cave n'apparaît pas ici : elle la rejoint seule.</p></fieldset>` : ''}
     ${mesCaves.length > 1 ? `<fieldset id="synCaves"><legend>Mes caves</legend>
       ${mesCaves.map(x => `<p class="row" style="justify-content:space-between;gap:6px;margin:6px 0"><span>${esc(x.nom)}</span>${'caves/' + x.cave === RACINE
@@ -5044,6 +5282,17 @@ function fenetreCompte() {
     if (b.dataset.refuser && !confirm('Refuser l\'inscription de ' + (d?.email || id) + ' ?')) return;
     b.disabled = true; b.textContent = '…';
     try { await decider(id, !!b.dataset.valider); } catch (e) { b.textContent = 'Échec (' + e.code + ')'; }
+  });
+  dlg.querySelectorAll('[data-preparee]').forEach(i => i.onchange = async () => {
+    const id = i.dataset.preparee, f = i.files[0]; if (!f) return;
+    try {
+      const mail = (id ? demandesEnAttente.find(x => x.id === id)?.email || '' : dlg.querySelector('[name=mailPreparee]').value).trim().toLowerCase();
+      if (!/^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/.test(mail)) throw Error('adresse e-mail absente ou incorrecte');
+      const m = await lireModele(f), dem = demandesEnAttente.find(x => x.id === id || x.email === mail);   // une demande en attente à cette adresse est validée du même geste
+      if (!confirm(`${dem ? 'Valider ' + mail + ' et lui préparer' : 'Préparer pour ' + mail} « ${m.nom} » ?`)) return;
+      if (dem) await decider(dem.id, true, m); else await F.setDoc(F.doc(db, PREPAREES() + '/' + mail), m);
+      alert(`C'est fait : « ${m.nom} » attend ${mail}, qui n'aura qu'à toucher « Charger la cave préparée » dans sa cave vide.`);
+    } catch (e) { alert('Rien n\'a été envoyé : ' + (e.code || e.message) + '.'); } finally { i.value = ''; }
   });
   const binv = dlg.querySelector('#synInviter');
   if (binv) binv.onclick = async () => {
@@ -5118,13 +5367,21 @@ function pousser() {
   const cur = enDocs(etat);
   // créations et modifications d'abord, suppressions ensuite : un autre appareil ne voit jamais d'état intermédiaire vide
   // (sinon « Effacer » montrait un instant une cave sans pièce, et migrer() là-bas en recréait une)
-  for (const p of new Set([...Object.keys(cur), ...Object.keys(base)])) {
+  // cave préparée qu'on vient de charger : images d'abord (invisibles seules), puis pièce et rayonnages en un seul lot. Appli fermée ou réseau
+  // coupé en route : les autres appareils voient la cave vide ou entière, jamais à moitié (31/12/2026 : 2 pièces, 15 rayonnages sur 16)
+  const unLot = etat.prepareeFaite && !etat.vins.length && !base['meta/etat']?.prepareeFaite ? F.writeBatch(db) : null, tx = p => p.startsWith('textures/');
+  const envoyer = (lot, p) => lot.commit().catch(e => {   // ex. vin supprimé sur un autre appareil puis modifié ici : la suppression l'emporte
+    console.warn('synchro refusée', p, e);
+    if (e.code !== 'not-found') { derniereErreur = 'Envoi refusé (' + e.code + ')'; majPastille(); }
+  });
+  let cles = [...new Set([...Object.keys(cur), ...Object.keys(base)])]; if (unLot) cles = [...cles.filter(tx), ...cles.filter(p => !tx(p))];
+  for (const p of cles) {
     const cc = canon(cur[p]);
     if ((baseC[p] ??= canon(base[p])) === cc) continue;
     const b = base[p], c = cc === undefined ? undefined : JSON.parse(cc);
     if (c === undefined) { delete base[p]; delete baseC[p]; } else { base[p] = c; baseC[p] = cc; }
     if (cc && cc.length > 1000000) { derniereErreur = 'Une image est trop lourde pour être partagée (plus de 1 Mo) : elle reste sur cet appareil.'; majPastille(); continue; }
-    const ref = F.doc(db, RACINE + '/' + p), lot = F.writeBatch(db);   // un lot par document : un refus n'emporte pas les autres
+    const ref = F.doc(db, RACINE + '/' + p), lot = unLot && !tx(p) ? unLot : F.writeBatch(db);   // un lot par document : un refus n'emporte pas les autres
     if (!c) lot.delete(ref);
     else if (!b) lot.set(ref, c);
     else {
@@ -5132,10 +5389,11 @@ function pousser() {
       ecarts(b, c, [], maj, ajouts, F);
       for (const ops of [maj, ajouts]) if (ops.length) lot.update(ref, ...ops.flatMap(([ch, v]) => [new F.FieldPath(...ch), v]));
     }
-    lot.commit().catch(e => {   // ex. vin supprimé sur un autre appareil puis modifié ici : la suppression l'emporte
-      console.warn('synchro refusée', p, e);
-      if (e.code !== 'not-found') { derniereErreur = 'Envoi refusé (' + e.code + ')'; majPastille(); }
-    });
+    if (lot !== unLot) envoyer(lot, p);
+  }
+  if (unLot) {   // rien ne se saisit avant la fin de l'envoi : fermée dans les premières secondes, l'appli oublierait la cave et ce qu'on y aurait rangé
+    voile.textContent = 'Installation de votre cave… Gardez l\'appli ouverte.'; document.body.appendChild(voile);
+    Promise.race([envoyer(unLot, 'cave préparée'), new Promise(ok => setTimeout(ok, 30000))]).then(() => voile.remove());
   }
 }
 
@@ -5182,7 +5440,7 @@ function appliquer() {
     if (drap && !memeCave) { etat.vins = []; etat.mouvements = []; etat.rayonnages = []; etat.salles = []; etat.prelevement = []; etat.textures = {}; etat.inventaire = { debut: null, faites: {} }; migrer(etat); }
     if (!memeCave && vide && etatSyn.cache) return;   // retour à une cave déjà vue, absente du cache : on attend le serveur (rien n'est envoyé)
     if (!memeCave && vide) {   // première connexion et cave en ligne vide : on envoie la cave de l'appareil
-      base = {}; baseC = {}; pret = true; localStorage.setItem(DRAPEAU, cible); pousser(); voile.remove(); return;
+      base = {}; baseC = {}; pret = true; localStorage.setItem(DRAPEAU, cible); pousser(); voile.remove(); majPreparee(); return;
     }
     if (memeCave) {   // saisies jamais confiées à Firestore (déconnecté, hors ligne avant d'être prêt…) : envoyées par rapport à la base gardée
       let gardee = null; try { gardee = JSON.parse(localStorage.getItem(cleBase())); } catch {}
@@ -5216,7 +5474,7 @@ function appliquer() {
   ecrireLocal();
   if (premier) voile.remove();
   if (premier || canon(etat) !== avant) { try { rendre(); majBadge(); } catch (e) { console.warn(e); } }
-  reprise = aReprendre()?.vins.length || 0; majPastille();
+  reprise = aReprendre()?.vins.length || 0; majPastille(); majPreparee();
 }
 
 /* Conflits entre appareils restés hors ligne (Félix, 28/12/2026 : deux téléphones sur le même compte), réparés à la réception d'un état
@@ -5260,6 +5518,8 @@ function reconcilier() {
     const retirer = new Set(doublons.slice(0, d));
     if (retirer.size) etat.mouvements = etat.mouvements.filter(m => !retirer.has(m));
   }
+  // conserves : dernière du pot retirée des deux côtés (quantité 0 ou négative), ou pot effacé ici et modifié ailleurs (reste une quantité sans nom)
+  for (const r of etat.rayonnages) if (estObj(r.pots)) for (const id in r.pots) { const x = r.pots[id]; if (!x?.n || !(x.q > 0)) delete r.pots[id]; }
   return canon(etat) !== avant;
 }
 
